@@ -10,6 +10,7 @@ Agent Scripts provides these Agent Skills:
 - `repolink` for repository and local-tool discovery
 - `lite-tools` for quieter, token-efficient Maven, npm/Node, and Go test workflows
 - [`lightweight-monitoring`](skills/lightweight-monitoring/SKILL.md) (experimental) for minimal application monitoring with framework-native facilities and optional StatLite integrations
+- [`coilbase-development`](skills/coilbase-development/SKILL.md) (experimental) for building and extending Java applications with CoilBase and Jdbi
 - [`coilbase-spring-migration`](skills/coilbase-spring-migration/SKILL.md) (experimental) for bounded Spring Boot JDBC migration guidance
 - [`coilbase-jpa-migration`](skills/coilbase-jpa-migration/SKILL.md) (experimental) for JPA and Hibernate migrations to CoilBase
 

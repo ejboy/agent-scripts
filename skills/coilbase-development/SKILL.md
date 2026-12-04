@@ -14,11 +14,12 @@ It requires no Agent Scripts commands.
 Read the [CoilBase README](https://github.com/PVRLabs/coilbase) and
 [Getting Started](https://github.com/PVRLabs/coilbase/blob/main/docs/getting-started.md).
 Use the [Hello CoilBase example](https://github.com/PVRLabs/coilbase/tree/main/examples/hello-coilbase)
-as the reference for wiring, packaging and tests. A matching local checkout
-can supply these references. Check the application's Java, CoilBase, HTTP host
-and database versions against the documentation and API sources; use
-version-matched references when they differ. Do not invent APIs or silently
-upgrade dependencies.
+as the reference for wiring, packaging and tests. If RepoLink is available,
+use `repolink get coilbase` to locate a registered checkout. Use that checkout
+when it matches the application's CoilBase version. Otherwise, use the
+published references for the target release. Check the application's Java,
+HTTP host and database versions against the documentation and API sources.
+Do not invent APIs or silently upgrade dependencies.
 
 For new projects, use the documented PVR Labs Maven repository and released
 artifacts under `xyz.pvrlabs`. Core supports Java 17+; the Jex module supports

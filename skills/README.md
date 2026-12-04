@@ -5,6 +5,7 @@ Agent Scripts provides these Agent Skills:
 - [`repolink`](repolink/SKILL.md) for targeted repository and local-tool discovery.
 - [`lite-tools`](lite-tools/SKILL.md) for more introverted Maven, npm/Node, and Go test workflows that reduce noisy output and token/context usage.
 - [`lightweight-monitoring`](lightweight-monitoring/SKILL.md) (experimental) for minimal application monitoring, reusing framework facilities and integrating StatLite when appropriate.
+- [`coilbase-development`](coilbase-development/SKILL.md) (experimental) for building and extending Java applications with CoilBase and Jdbi.
 - [`coilbase-spring-migration`](coilbase-spring-migration/SKILL.md) (experimental) for direct Spring Boot JDBC migrations and migrations of remaining Spring Boot infrastructure.
 - [`coilbase-jpa-migration`](coilbase-jpa-migration/SKILL.md) (experimental) for migrating JPA and Hibernate persistence to CoilBase/Jdbi or explicitly retaining Hibernate.
 
@@ -18,6 +19,14 @@ Install the monitoring skill separately:
 
 ```bash
 npx skills add ejboy/agent-scripts --global --skill lightweight-monitoring
+```
+
+Use the CoilBase development skill for new applications or changes to existing
+CoilBase applications. It can use a version-matched local CoilBase checkout
+found through `repolink get coilbase` or the published documentation.
+
+```bash
+npx skills add ejboy/agent-scripts --global --skill coilbase-development
 ```
 
 Use the Spring migration skill for a direct Spring Boot JDBC migration to
