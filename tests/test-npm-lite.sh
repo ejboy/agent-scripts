@@ -47,6 +47,23 @@ run_node_lite() {
 	)
 }
 
+full_stderr="$test_root/full-stderr"
+set +e
+output="$(FAKE_NPM_MODE=failure run_lite --full run verify 2>"$full_stderr")"
+status=$?
+set -e
+[[ "$status" -eq 7 && "$output" == 'setup output' ]] || fail_test "full npm stdout or status changed"
+[[ "$(<"$full_stderr")" == 'AssertionError: expected true but got false' ]] || fail_test "full npm stderr changed"
+
+set +e
+output="$(FAKE_NODE_MODE=failure run_node_lite --full node --test 'test with spaces.js' 2>"$full_stderr")"
+status=$?
+set -e
+[[ "$status" -eq 13 && "$output" == '✖ dashboard renders the error state' ]] || fail_test "full Node stdout or status changed"
+[[ "$(<"$full_stderr")" == 'AssertionError: expected true but got false' ]] || fail_test "full Node stderr changed"
+[[ ! -e "$project_dir/.agent-logs" ]] || fail_test "full mode created compact logs"
+[[ "$help_output" == *'--full'* ]] || fail_test "full mode missing from wrapper help"
+
 output="$(FAKE_NPM_MODE=success run_lite run verify)"
 [[ "$output" == "PASS · 267 tests · "*" s" ]] || fail_test "verify success was not compact"
 [[ ! -d "$project_dir/.agent-logs" ]] || fail_test "successful log directory was retained"
@@ -73,6 +90,7 @@ set -e
 [[ "$output" == *"AssertionError: expected true but got false"* ]] || fail_test "direct Node failure detail missing"
 node_log_file="$(sed -n 's/^Log: //p' <<<"$output")"
 [[ -f "$node_log_file" ]] || fail_test "direct Node failure log was not retained"
+[[ "$output" == *$'\nRe-run with --full for complete live output.' ]] || fail_test "Node failure rerun guidance missing"
 
 output="$(FAKE_NODE_MODE=watch run_node_lite node --test --watch dashboard.test.js)"
 [[ "$output" == 'live node watch output' ]] || fail_test "Node watch mode was captured instead of passed through"
@@ -112,6 +130,7 @@ set -e
 [[ "$output" != *"failure diagnostics selected"* ]] || fail_test "short failure was incorrectly described as limited"
 log_file="$(sed -n 's/^Log: //p' <<<"$output")"
 [[ -f "$log_file" ]] || fail_test "failure log was not retained"
+[[ "$output" == *$'\nRe-run with --full for complete live output.' ]] || fail_test "npm failure rerun guidance missing"
 
 old_log="$project_dir/.agent-logs/npm/npm-lite.old"
 recent_log="$project_dir/.agent-logs/npm/npm-lite.recent"
@@ -262,6 +281,7 @@ while fields:
 	calls.append([fields.pop(0).decode() for _ in range(count)])
 assert calls == [
 	["run", "verify"],
+	["run", "verify"],
 	["run", "test:unit"],
 	["run", "test:unit"],
 	["run", "verify"],
@@ -283,6 +303,7 @@ while fields:
 	count = int(fields.pop(0))
 	node_calls.append([fields.pop(0).decode() for _ in range(count)])
 assert node_calls == [
+	["--test", "test with spaces.js"],
 	[
 		"--test",
 		"--test-name-pattern",
