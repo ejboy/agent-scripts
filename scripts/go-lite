@@ -67,27 +67,14 @@ while (($# > 0)); do
 done
 
 go_args=("$@")
-compact=false
-if ((${#go_args[@]} > 0)) && [[ "${go_args[0]}" == "test" ]]; then
-	compact=true
+if ((${#go_args[@]} == 0)) || [[ "${go_args[0]}" != test ]]; then
+	exec go "${go_args[@]}"
 fi
 
-if [[ "$compact" != true || "$full" == true ]]; then
-	if [[ "$compact" == true ]]; then
-		if [[ -n "${GOCACHE+x}" ]]; then
-			cache_dir="$GOCACHE"
-		elif [[ -n "${GO_LITE_CACHE_DIR:-}" ]]; then
-			cache_dir="$GO_LITE_CACHE_DIR"
-		else
-			cache_dir="$DEFAULT_CACHE_DIR"
-		fi
-		prepare_cache_dir
-		if [[ -n "${GOCACHE+x}" ]]; then
-			exec go "${go_args[@]}"
-		fi
-		GOCACHE="$cache_dir" exec go "${go_args[@]}"
-	fi
-	exec go "${go_args[@]}"
+cache_dir="${GOCACHE-${GO_LITE_CACHE_DIR:-$DEFAULT_CACHE_DIR}}"
+prepare_cache_dir
+if [[ "$full" == true ]]; then
+	GOCACHE="$cache_dir" exec go "${go_args[@]}"
 fi
 
 prune_old_logs() {
@@ -173,15 +160,7 @@ extract_failure_context() {
 }
 
 print_bounded_context() {
-	local excerpt="$1" line_count bytes
-	line_count="$(printf '%s\n' "$excerpt" | awk 'END { print NR }')"
-	if ((line_count > 72)); then
-		excerpt="$(
-			printf '%s\n' "$excerpt" | head -n 35
-			printf '%s\n' '[... diagnostics omitted by line limit ...]'
-			printf '%s\n' "$excerpt" | tail -n 35
-		)"
-	fi
+	local excerpt="$1" bytes
 	bytes="$(printf '%s' "$excerpt" | wc -c | tr -d ' ')"
 	if ((bytes <= FAILURE_EXCERPT_BYTES)); then
 		printf '%s\n' "$excerpt"
@@ -193,32 +172,15 @@ print_bounded_context() {
 	printf '\n'
 }
 
-if [[ -n "${GOCACHE+x}" ]]; then
-	cache_dir="$GOCACHE"
-elif [[ -n "${GO_LITE_CACHE_DIR:-}" ]]; then
-	cache_dir="$GO_LITE_CACHE_DIR"
-else
-	cache_dir="$DEFAULT_CACHE_DIR"
-fi
-prepare_cache_dir
-
 mkdir -p -- "$log_dir" || fail "could not create Go log directory: $log_dir"
 log_file="$(umask 077; mktemp "$log_dir/go-$(date '+%Y%m%d-%H%M%S')-$$.log.XXXXXX")" ||
 	fail "could not create Go log in: $log_dir"
 
 prune_old_logs
-if [[ -n "${GOCACHE+x}" ]]; then
-	if go "${go_args[@]}" >"$log_file" 2>&1; then
-		status=0
-	else
-		status=$?
-	fi
+if GOCACHE="$cache_dir" go "${go_args[@]}" >"$log_file" 2>&1; then
+	status=0
 else
-	if GOCACHE="$cache_dir" go "${go_args[@]}" >"$log_file" 2>&1; then
-		status=0
-	else
-		status=$?
-	fi
+	status=$?
 fi
 duration="$(($(date +%s) - started_at))"
 
@@ -239,9 +201,11 @@ fi
 
 prune_old_logs
 printf 'FAIL · exit %d · %s s\n\n' "$status" "$duration"
-log_lines="$(awk 'END { print NR }' "$log_file")"
 log_bytes="$(wc -c <"$log_file" | tr -d ' ')"
-if ((log_lines <= 80 && log_bytes <= FAILURE_EXCERPT_BYTES)); then
+if ((log_bytes <= FAILURE_EXCERPT_BYTES)); then
+	log_lines="$(awk 'END { print NR }' "$log_file")"
+fi
+if ((log_bytes <= FAILURE_EXCERPT_BYTES)) && ((log_lines <= 80)); then
 	command cat "$log_file"
 else
 	printf '[failure diagnostics selected from Go failure markers and the final summary; limited to 80 lines and %d bytes]\n' "$FAILURE_EXCERPT_BYTES"

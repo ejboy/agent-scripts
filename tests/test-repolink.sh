@@ -90,7 +90,21 @@ registry_file_mode="$(stat -f %Lp "$registry" 2>/dev/null || stat -c %a "$regist
 [[ "$(git -C "$repo_one" status --porcelain)" == "$before_status" ]] || fail_test 'add modified the Git repository'
 grep -Fxq "repo|first-repository|$(cd -- "$repo_one" && pwd -P)||" "$registry" || fail_test 'current repository was not added'
 
+cp "$registry" "$test_root/original"
+mkdir "$test_root/failing-bin"
+printf '#!/bin/sh\nexit 1\n' >"$test_root/failing-bin/mv"
+chmod +x "$test_root/failing-bin/mv"
+status=0
+output="$(PATH="$test_root/failing-bin:$PATH" run_repolink add "$repo_two" 2>&1)" || status=$?
+[[ "$status" == 1 && "$output" == "Error: could not install registry: $registry" ]] || fail_test 'unexpected registry failure'
+cmp "$test_root/original" "$registry" || fail_test 'failed add changed the existing registry'
+if compgen -G "$test_root/home/.agent-scripts/repolink.*" >/dev/null; then
+	fail_test 'failed add left a temporary registry'
+fi
+
 run_repolink add "$repo_two" >/dev/null
+registry_file_mode="$(stat -f %Lp "$registry" 2>/dev/null || stat -c %a "$registry")"
+[[ "$registry_file_mode" == 600 ]] || fail_test 'retried registry was not private'
 expected_two="$(cd -- "$repo_two" && pwd -P)"
 [[ "$(run_repolink get second-repository)" == "$expected_two" ]] || fail_test 'get did not print only the canonical path'
 [[ "$(run_repolink get first-repository)" == "$(cd -- "$repo_one" && pwd -P)" ]] || fail_test 'get failed for first repository'
@@ -167,6 +181,24 @@ run_repolink remove first-repository >/dev/null
 [[ "$(git -C "$repo_one" status --porcelain)" == "$before_status" ]] || fail_test 'remove modified the Git repository'
 [[ "$registry_before_remove" != "$(<"$registry")" ]] || fail_test 'remove did not change the registry'
 ! grep -Fq 'first-repository' "$registry" || fail_test 'remove left repository records behind'
+
+{
+	printf 'repo|keep|/keep|%02048d|\n' 0
+	printf '%s\n' 'repo|also-keep|/also-keep||' 'repo|remove|/remove||'
+} >"$registry"
+cp "$registry" "$test_root/original"
+status=0
+output="$(
+	trap '' XFSZ
+	ulimit -f 1 || exit 2
+	run_repolink remove remove 2>&1
+)" || status=$?
+[[ "$status" == 1 && "$output" == *'could not write temporary registry'* && "$output" != *'Removed remove'* ]] ||
+	fail_test "unexpected write failure result ($status): $output"
+cmp "$test_root/original" "$registry" || fail_test 'failed write changed the existing registry'
+if compgen -G "$test_root/home/.agent-scripts/repolink.*" >/dev/null; then
+	fail_test 'failed write left a temporary registry'
+fi
 
 printf '%s\n' 'repo|agent-scripts|/shadow||' >"$registry"
 set +e

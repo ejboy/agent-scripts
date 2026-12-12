@@ -46,6 +46,7 @@ env_value() {
 	sed -n "s/^$1=//p" "$env_file"
 }
 
+unset GOCACHE GO_LITE_CACHE_DIR
 : >"$args_file"
 output="$(run_lite test ./internal/storage)"
 [[ "$output" == PASS\ \·\ *\ s ]] || fail_test "success was not compact: $output"
@@ -72,6 +73,19 @@ output="$(GOCACHE="$existing_cache" GO_LITE_CACHE_DIR="$test_root/ignored-cache"
 [[ "$output" == PASS\ \·\ *\ s ]] || fail_test "existing-cache run was not compact"
 [[ "$(env_value GOCACHE)" == "$existing_cache" ]] || fail_test "existing GOCACHE was not preserved"
 [[ ! -d "$test_root/ignored-cache" ]] || fail_test "GO_LITE_CACHE_DIR overrode GOCACHE"
+
+run_lite --full test ./... >/dev/null 2>&1
+[[ "$(env_value GOCACHE)" == /tmp/go-lite-cache ]] || fail_test 'full mode default cache changed'
+GO_LITE_CACHE_DIR="$test_root/full cache" run_lite --full test ./... >/dev/null 2>&1
+[[ "$(env_value GOCACHE)" == "$test_root/full cache" && -d "$test_root/full cache" ]] || fail_test 'full cache override failed'
+for override in '' off "$test_root/explicit cache"; do
+	for mode in -- --full; do
+		GOCACHE="$override" GO_LITE_CACHE_DIR="$test_root/ignored-cache" run_lite "$mode" test ./... >/dev/null 2>&1 ||
+			fail_test "explicit GOCACHE failed in $mode"
+		[[ "$(env_value GOCACHE)" == "$override" ]] || fail_test "GOCACHE changed in $mode"
+	done
+done
+[[ -d "$test_root/explicit cache" && ! -e "$project/off" && ! -e "$test_root/ignored-cache" ]] || fail_test 'wrong cache created'
 
 set +e
 output="$(FAKE_GO_MODE=small-failure run_lite test ./internal/storage 2>&1)"
@@ -121,7 +135,8 @@ output="$(FAKE_GO_MODE=full run_lite --raw test ./internal/storage 2>&1)"
 
 non_test_log_count="$(find "$project/.agent-logs/go" -type f -name 'go-*.log.*' 2>/dev/null | wc -l | tr -d ' ')"
 : >"$args_file"
-output="$(FAKE_GO_MODE=passthrough run_lite mod tidy)"
+output="$(GO_LITE_CACHE_DIR="$test_root/non-test-cache" FAKE_GO_MODE=passthrough run_lite mod tidy)"
+[[ ! -e "$test_root/non-test-cache" && "$(env_value GOCACHE)" == unset ]] || fail_test 'non-test command configured a cache'
 [[ "$output" == 'go passthrough output' ]] || fail_test "non-test command did not pass through"
 [[ "$(args_as_lines)" == $'mod\ntidy' ]] || fail_test "non-test arguments changed"
 : >"$args_file"

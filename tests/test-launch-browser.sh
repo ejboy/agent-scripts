@@ -174,6 +174,29 @@ run_integration_launcher() {
 	"$root/scripts/launch-browser" "$@"
 }
 
+profile_tmp="$test_root/profile-tmp"
+mkdir "$profile_tmp"
+touch "$integration_state_dir/sentinel"
+cat >"$integration_bin/mktemp" <<'EOF'
+#!/usr/bin/env bash
+[[ "$1" == -d ]] || exit 1
+exec "$REAL_MKTEMP" "$@"
+EOF
+chmod +x "$integration_bin/mktemp"
+check_log_failure() {
+	local status=0 output
+	output="$(TMPDIR="$profile_tmp" REAL_MKTEMP="$(command -v mktemp)" run_integration_launcher --foreground "$@" 2>&1)" || status=$?
+	[[ "$status" == 1 && "$output" == 'Error: could not create a temporary Chrome log' ]] || fail_test 'unexpected log failure'
+	[[ ! -e "$integration_pid_file" ]] || fail_test 'Chrome launched without a log'
+	[[ -f "$integration_state_dir/sentinel" ]] || fail_test 'persistent profile was removed'
+	if compgen -G "$profile_tmp/pvrlabs-browser.*" >/dev/null; then
+		fail_test 'temporary profile survived log creation failure'
+	fi
+}
+check_log_failure --isolated
+check_log_failure
+rm -f "$integration_bin/mktemp"
+
 rm -f "$integration_calls" "$integration_pid_file" "$integration_ready_file"
 output="$(run_integration_launcher)"
 [[ "$output" == *'Browser ready'* ]] || fail_test "detached browser did not become ready"

@@ -231,14 +231,13 @@ fail_unknown_repository() {
 }
 
 write_registry() {
-	local remove_name="${1:-}" line type name path description notes extra temp
+	local remove_name="${1:-}" line temp
 	(
 		umask 077
 		mkdir -p -- "$REGISTRY_DIR"
 	) || fail "could not create registry directory: $REGISTRY_DIR"
 	temp="$(umask 077; mktemp "$REGISTRY_DIR/repolink.XXXXXX")" || fail 'could not create temporary registry'
-	trap 'rm -f -- "$temp"' RETURN
-	{
+	(
 		for line in "${registry_lines[@]}"; do
 			if [[ -n "$remove_name" && "$line" == repo\|"$remove_name"\|* ]]; then
 				continue
@@ -246,11 +245,16 @@ write_registry() {
 			if [[ -n "$remove_name" && "$line" == command\|"$remove_name"\|* ]]; then
 				continue
 			fi
-			printf '%s\n' "$line"
+			printf '%s\n' "$line" || exit 1
 		done
-	} > "$temp" || fail 'could not write temporary registry'
-	mv -f -- "$temp" "$REGISTRY" || fail "could not install registry: $REGISTRY"
-	trap - RETURN
+	) > "$temp" || {
+		rm -f -- "$temp" || true
+		fail 'could not write temporary registry'
+	}
+	mv -f -- "$temp" "$REGISTRY" || {
+		rm -f -- "$temp" || true
+		fail "could not install registry: $REGISTRY"
+	}
 }
 
 add_repository() {

@@ -311,9 +311,11 @@ if ((status == 0)); then
 	fi
 else
 	printf 'FAIL · exit %d · %s s\n\n' "$status" "$duration" > "$visible_file"
-	log_lines="$(awk 'END { print NR }' "$log_file")"
 	log_bytes="$(wc -c < "$log_file" | tr -d ' ')"
-	if ((log_lines <= 80 && log_bytes <= FAILURE_EXCERPT_BYTES)); then
+	if ((log_bytes <= FAILURE_EXCERPT_BYTES)); then
+		log_lines="$(awk 'END { print NR }' "$log_file")"
+	fi
+	if ((log_bytes <= FAILURE_EXCERPT_BYTES)) && ((log_lines <= 80)); then
 		command cat "$log_file" >> "$visible_file"
 	else
 		printf '[failure diagnostics selected from error context and the final summary; limited to 80 lines and %d bytes]\n' "$FAILURE_EXCERPT_BYTES" >> "$visible_file"

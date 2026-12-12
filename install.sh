@@ -29,14 +29,19 @@ validate_repository() {
 	done
 }
 
-install_archive() {
-	local staging_root archive_file staged_repository previous_repository
+install_archive() (
+	local archive_file staged_repository
 
 	command -v tar >/dev/null 2>&1 || fail 'tar is required for archive installation'
 	staging_root="$(mktemp -d "$share_dir/.agent-scripts-install.XXXXXX")"
+	previous_repository="$staging_root/previous"
+	trap 'if [[ -e "$previous_repository" || -L "$previous_repository" ]]; then
+		printf "Previous installation retained in %s\n" "$previous_repository" >&2
+	else
+		rm -rf -- "$staging_root"
+	fi' EXIT
 	archive_file="$staging_root/repository.tar.gz"
 	staged_repository="$staging_root/repository"
-	previous_repository="$staging_root/previous"
 	mkdir -p "$staged_repository"
 	curl -fsSL "$archive_url" -o "$archive_file" || fail "could not download repository archive"
 	tar -xzf "$archive_file" -C "$staged_repository" --strip-components=1 || fail "could not extract repository archive"
@@ -48,8 +53,9 @@ install_archive() {
 		[[ ! -e "$previous_repository" ]] || mv "$previous_repository" "$install_dir"
 		fail "could not install the repository archive"
 	fi
+	trap - EXIT
 	rm -rf -- "$staging_root"
-}
+)
 
 case "$(uname -s)" in
 	Darwin | Linux) ;;

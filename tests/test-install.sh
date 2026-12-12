@@ -18,6 +18,12 @@ assert_contains() {
 	[[ "$value" == *"$expected"* ]] || fail_test "$message"
 }
 
+assert_no_staging() {
+	if compgen -G "$1/.local/share/.agent-scripts-install.*" >/dev/null; then
+		fail_test "unexpected staging directory under $1"
+	fi
+}
+
 make_tool_path() {
 	local path="$1" tool
 	mkdir -p "$path"
@@ -114,6 +120,46 @@ test ! -e "$archive_home/.local/share/agent-scripts/sentinel"
 assert_installation "$archive_home"
 assert_contains "$(<"$test_root/archive-rerun.out")" 'ready to use' 'installer did not recognize ~/.local/bin on PATH'
 
+assert_no_staging "$archive_home"
+status=0
+run_installer "$archive_home" "$archive_bin" "$test_root/missing.tar.gz" "$test_root/download.out" || status=$?
+[[ "$status" == 1 ]] || fail_test "download failure status was $status"
+assert_contains "$(<"$test_root/download.out")" 'could not download repository archive' 'missing download error'
+assert_no_staging "$archive_home"
+
+rollback_bin="$test_root/rollback-bin"
+mkdir "$rollback_bin"
+cat >"$rollback_bin/mv" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+	*/repository) exit 1 ;;
+	*/previous) [[ "$FAIL_RESTORE" != true ]] || exit 9 ;;
+esac
+exec "$REAL_MV" "$@"
+EOF
+chmod +x "$rollback_bin/mv"
+export REAL_MV
+REAL_MV="$(command -v mv)"
+printf '%s\n' original >"$archive_home/.local/share/agent-scripts/sentinel"
+status=0
+FAIL_RESTORE=false run_installer "$archive_home" "$rollback_bin:$archive_bin" "$archive" "$test_root/rollback.out" || status=$?
+[[ "$status" == 1 ]] || fail_test "replacement failure status was $status"
+assert_contains "$(<"$test_root/rollback.out")" 'could not install the repository archive' 'missing replacement error'
+test -f "$archive_home/.local/share/agent-scripts/sentinel"
+assert_no_staging "$archive_home"
+run_installer "$archive_home" "$archive_bin" "$archive" "$test_root/retry.out"
+assert_installation "$archive_home"
+test ! -e "$archive_home/.local/share/agent-scripts/sentinel"
+assert_no_staging "$archive_home"
+
+printf '%s\n' original >"$archive_home/.local/share/agent-scripts/sentinel"
+status=0
+FAIL_RESTORE=true run_installer "$archive_home" "$rollback_bin:$archive_bin" "$archive" "$test_root/restore.out" || status=$?
+[[ "$status" == 9 ]] || fail_test "restore failure status was $status"
+backups=("$archive_home"/.local/share/.agent-scripts-install.*/previous)
+[[ ${#backups[@]} == 1 && -f "${backups[0]}/sentinel" ]] || fail_test 'original installation lost during rollback'
+assert_contains "$(<"$test_root/restore.out")" "${backups[0]}" 'missing recovery path'
+
 git_home="$test_root/git-home"
 HOME="$git_home" AGENT_SCRIPTS_GIT_URL="$fixture" /bin/bash "$root/install.sh" >"$test_root/git.out" 2>&1
 assert_installation "$git_home"
@@ -137,6 +183,8 @@ set -e
 assert_contains "$missing_core_output" 'missing scripts/go-lite' 'missing core script failure was unclear'
 test ! -e "$test_root/missing-core-home/.local/share/agent-scripts"
 
+assert_no_staging "$test_root/missing-core-home"
+
 invalid_archive="$test_root/invalid.tar.gz"
 printf '%s\n' 'not an archive' >"$invalid_archive"
 set +e
@@ -145,6 +193,8 @@ invalid_status=$?
 set -e
 [[ "$invalid_status" -ne 0 ]] || fail_test 'invalid archive was accepted'
 assert_contains "$invalid_output" 'could not extract repository archive' 'invalid archive failure was unclear'
+
+assert_no_staging "$test_root/invalid-home"
 
 unsupported_bin="$test_root/unsupported-bin"
 make_tool_path "$unsupported_bin"

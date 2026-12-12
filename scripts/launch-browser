@@ -266,6 +266,10 @@ chrome_args=(
 	"--no-default-browser-check"
 )
 
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 if [[ "$isolated" == true ]]; then
 	profile_dir="$(mktemp -d "${TMPDIR:-/tmp}/pvrlabs-browser.XXXXXX")" ||
 		fail "could not create a temporary Chrome profile"
@@ -287,10 +291,6 @@ fi
 chrome_log="$(mktemp "${TMPDIR:-/tmp}/pvrlabs-browser.log.XXXXXX")" ||
 	fail "could not create a temporary Chrome log"
 chrome_args+=("--enable-logging" "--log-file=$chrome_log")
-
-trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
 
 if [[ "$foreground" == true ]]; then
 	"$chrome_bin" "${chrome_args[@]}" >>"$chrome_log" 2>&1 &
