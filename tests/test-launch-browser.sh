@@ -29,6 +29,8 @@ printf '%s\n' "$@" >"$FAKE_LAUNCHCTL_ARGS"
 [[ "${FAKE_LAUNCHCTL_FAIL:-false}" != true ]]
 EOF
 chmod +x "$bin_dir/uname" "$bin_dir/launchctl"
+ln -s /usr/bin/false "$bin_dir/lsof"
+ln -s /usr/bin/false "$bin_dir/curl"
 
 fail_test() {
 	echo "FAIL: $1" >&2
@@ -47,9 +49,16 @@ output="$(run_launcher --help)"
 [[ "$output" == "launch-browser $expected_version"$'\n\nUsage:'* ]] ||
 	fail_test "help version heading missing"
 
-cat >"$state_file" <<'EOF'
+true &
+stopped_pid=$!
+wait "$stopped_pid" || fail_test "could not reap test process"
+if kill -0 "$stopped_pid" 2>/dev/null; then
+	fail_test "test PID $stopped_pid is still in use"
+fi
+
+cat >"$state_file" <<EOF
 service=xyz.pvrlabs.browser.123.456
-pid=9876
+pid=$stopped_pid
 EOF
 set +e
 output="$(FAKE_LAUNCHCTL_FAIL=true run_launcher --stop 2>&1)"
@@ -60,16 +69,16 @@ set -e
 
 output="$(run_launcher --stop)"
 [[ "$output" == *'Browser stopped'* ]] || fail_test "stop confirmation missing"
-[[ "$output" == *'PID: 9876'* ]] || fail_test "stopped PID missing"
+[[ "$output" == *"PID: $stopped_pid"$'\n'* ]] || fail_test "stopped PID missing"
 [[ "$output" == *'Service: xyz.pvrlabs.browser.123.456'* ]] || fail_test "stopped service missing"
 [[ ! -f "$state_file" ]] || fail_test "state was not removed after stop"
 printf '%s\n' remove xyz.pvrlabs.browser.123.456 >"$test_root/expected-args"
 diff -u "$test_root/expected-args" "$launchctl_args" ||
 	fail_test "launchctl received unexpected arguments"
 
-cat >"$state_file" <<'EOF'
+cat >"$state_file" <<EOF
 service=com.example.browser.123
-pid=9876
+pid=$stopped_pid
 EOF
 rm -f "$launchctl_args"
 set +e

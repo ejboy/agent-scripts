@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: ShellCheck
+        if: runner.os == 'Linux'
+        run: |
+          shellcheck --severity=warning install.sh scripts/mvn-lite scripts/launch-browser \
+            scripts/html-screenshot scripts/repolink scripts/repo-map scripts/npm-lite \
+            scripts/go-lite tests/*.sh maintainers/bump-version
+
+      - name: Run shell tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="/bin:/usr/bin:$PATH"
+          for test_script in ./tests/test-*.sh; do
+            printf 'Running %s\n' "$test_script"
+            "$test_script"
+          done
