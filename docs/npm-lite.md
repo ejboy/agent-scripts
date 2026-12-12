@@ -27,6 +27,14 @@ npm-lite node --test --watch path/to/test.js
 npm-lite node script.js
 ```
 
+Put `--full` first to stream the original output and keep the original exit
+status, without creating compact-mode logs:
+
+```bash
+npm-lite --full run verify
+npm-lite --full node --test path/to/test.js
+```
+
 ## Output and logs
 
 Successful compact runs print the elapsed time and a test count when a supported
@@ -43,7 +51,8 @@ Failures preserve the underlying runner's exit status and retain complete
 output under `.agent-logs/npm/`. Failures of at most 80 lines and 7,000 bytes
 are printed in full. For larger failures, `npm-lite` selects bounded context
 around the first and last error markers and includes the final runner summary.
-The retained log is authoritative.
+The retained log is authoritative. The failure summary also shows how to rerun
+with `--full` for complete live output.
 
 Failed runner logs older than seven days are pruned on later compact runs. Move
 any log that must be retained longer. Projects adopting `npm-lite` should

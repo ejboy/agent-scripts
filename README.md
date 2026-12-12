@@ -101,6 +101,7 @@ direct Node test runs while keeping other invocations unchanged.
 npm-lite run verify
 npm-lite run test:unit
 npm-lite node --test path/to/test.js
+npm-lite --full run verify
 ```
 
 See the [`npm-lite` guide](docs/npm-lite.md) for supported commands, count
