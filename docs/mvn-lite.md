@@ -98,6 +98,6 @@ application repository rather than here.
 
 ## Evidence
 
-- [Financial engine app compatibility experiment](../experiments/test/PVR-LABS-FINANCIAL-ENGINE-APP.md)
-- [Scriptella ETL smoke test](../experiments/test/SCRIPTELLA-MVN-LITE-SMOKE-TEST.md)
-- [Apache Commons CLI smoke test](../experiments/test/APACHE-COMMONS-CLI-MVN-LITE-SMOKE-TEST.md)
+- [Financial engine app compatibility experiment](https://github.com/ejboy/agent-scripts/blob/bd3689b776b2fe8cdac3e6ba5159dbf38430560c/experiments/test/PVR-LABS-FINANCIAL-ENGINE-APP.md)
+- [Scriptella ETL smoke test](https://github.com/ejboy/agent-scripts/blob/bd3689b776b2fe8cdac3e6ba5159dbf38430560c/experiments/test/SCRIPTELLA-MVN-LITE-SMOKE-TEST.md)
+- [Apache Commons CLI smoke test](https://github.com/ejboy/agent-scripts/blob/bd3689b776b2fe8cdac3e6ba5159dbf38430560c/experiments/test/APACHE-COMMONS-CLI-MVN-LITE-SMOKE-TEST.md)

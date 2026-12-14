@@ -76,6 +76,6 @@ ignore `.agent-logs/`.
 
 ## Evidence
 
-The [open-source project experiment](../experiments/test/NPM-LITE-OPEN-SOURCE-EXPERIMENT.md)
+The [open-source project experiment](https://github.com/ejboy/agent-scripts/blob/bd3689b776b2fe8cdac3e6ba5159dbf38430560c/experiments/test/NPM-LITE-OPEN-SOURCE-EXPERIMENT.md)
 contains matched Vitest, Tape, and Jest measurements and the evidence behind
 these limitations.
