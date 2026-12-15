@@ -11,11 +11,20 @@ make_stub() { local name="$1" body="$2"; printf '%s\n' '#!/usr/bin/env bash' "$b
 make_stub uname 'echo Darwin'
 make_stub id 'echo developer'
 make_stub sleep 'exit 0'
-ps_stub='while read -r user pid ppid elapsed cpu rss command_line; do
+ps_stub='fixture="$FAKE_PS_OUTPUT"
+start="12:00:00"
+if [[ "$1" == -ww ]]; then
+  fixture="${FAKE_PS_RECHECK:-$fixture}"
+  if [[ -n "${FAKE_PS_AFTER_PARENT:-}" && -s "$FAKE_STOP_CALLS" ]]; then
+    fixture="$FAKE_PS_AFTER_PARENT"
+  fi
+  start="${FAKE_PS_RECHECK_START:-$start}"
+fi
+while read -r user pid ppid elapsed cpu rss command_line; do
   tty="??"
   [[ "$pid" == "${FAKE_PS_TTY_PID:-}" ]] && tty="${FAKE_PS_TTY:-??}"
-  printf "%s %s %s %s %s %s %s %s\n" "$user" "$pid" "$ppid" "$tty" "$elapsed" "$cpu" "$rss" "$command_line"
-done < "$FAKE_PS_OUTPUT"'
+  printf "%s %s %s %s %s %s %s Mon Dec 14 %s 2026 %s\n" "$user" "$pid" "$ppid" "$tty" "$elapsed" "$cpu" "$rss" "$start" "$command_line"
+done < "$fixture"'
 make_stub ps "$ps_stub"
 make_stub osascript 'printf x >>"$FAKE_OSASCRIPT_CALLS"; [[ -n "${FAKE_OSASCRIPT_FAIL:-}" ]] && exit 1; cat "$FAKE_OSASCRIPT_OUTPUT"; if [[ -n "${FAKE_OSASCRIPT_HANG:-}" ]]; then printf "%s\n" "$$" >"$FAKE_OSASCRIPT_HANG"; exec /bin/sleep 30; fi'
 make_stub kill 'exit 0'
@@ -274,6 +283,24 @@ output="$(run_scan)"
 [[ "$output" != *'pid 322'* ]] || fail_test 'generic python app was reviewed as http.server'
 
 printf '%s\n' \
+  'developer  3401  1  10:00:00  0.0  5000 /usr/bin/python3.13 -u -m http.server 8081' \
+  'developer  3402  1  10:00:00  0.0  5000 /usr/local/bin/node worker.js python -m http.server' \
+  'developer  3403  1  10:00:00  0.0  5000 /usr/bin/python3 app.py -m http.server' \
+  'developer  3404  1  10:00:00  0.0  5000 /usr/bin/python3 -m http.server_custom' \
+  'developer  3405  1  10:00:00  0.0  150000 /usr/local/bin/node /workspace/opencode/worker.js' \
+  'developer  3406  1  10:00:00  0.0  150000 /usr/local/bin/bun run worker.js opencode' \
+  'developer  3407  1  10:00:00  40.0  150000 /usr/libexec/python3 -m http.server' \
+  'developer  3408  1  10:00:00  40.0  150000 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Helper --type=renderer --user-data-dir=/tmp/opencode/vite' \
+  'developer  3409  1  10:00:00  40.0  150000 /usr/libexec/node /workspace/vite/server.js' \
+  'developer  3410  1  10:00:00  40.0  150000 /Applications/Chromium.app/Contents/Frameworks/Chromium Helper -m http.server' \
+  'developer  3411  1  10:00:00  40.0  150000 /Applications/Docker.app/Contents/MacOS/com.docker.backend -m http.server' >"$FAKE_PS_OUTPUT"
+output="$(run_scan)"
+[[ "$output" == *'pid 3401'* && "$output" == *'old dev server; port 8081'* ]] || fail_test 'versioned Python with an interpreter flag was not reviewed'
+for pid in 3402 3403 3404 3405 3406 3407 3408 3409 3410 3411; do
+	[[ "$output" != *"pid $pid"* ]] || fail_test "unrelated or excluded workload pid $pid was reviewed"
+done
+
+printf '%s\n' \
   'developer  323  1  08:00:00  0.0  524288 /usr/local/bin/limactl hostagent --pidfile /tmp/lima.pid default' \
   'developer  324  1  08:00:00  0.0  524287 /usr/local/bin/limactl hostagent default' \
   'developer  325  1  10:00:00  0.0  5000 /usr/local/bin/limactl list' \
@@ -305,6 +332,28 @@ output="$(run_scan)"
 [[ "$output" != *'pid 332'* ]] || fail_test 'high-CPU interactive Chrome was reviewed'
 [[ "$output" != *'pid 331'* ]] || fail_test 'high-CPU Chrome Helper was reviewed'
 [[ "$output" != *'pid 333'* ]] || fail_test 'bash wrapper mentioning Chrome path was reviewed'
+
+printf '%s\n' \
+  'developer  601  1  03:00:00  0.0  20000 /usr/local/bin/node /usr/local/lib/node_modules/@playwright/cli/node_modules/playwright-core/lib/entry/cliDaemon.js pvr-home' \
+  'developer  602  601  03:00:00  0.0  20000 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome --headless --remote-debugging-pipe --disable-edgeupdater --disable-features=EdgeFeature' \
+  'developer  603  602  03:00:00  0.0  20000 /Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Helper --type=renderer' \
+  'developer  604  605  00:30  0.0  20000 chrome-devtools-mcp' \
+  'developer  605  1  00:30  0.0  20000 npm exec chrome-devtools-mcp@latest --autoConnect' \
+  'other      606  1  00:30  0.0  20000 chrome-devtools-mcp' \
+  'developer  607  1  03:00:00  0.0  20000 /usr/local/bin/node /project/node_modules/playwright-core/lib/entry/cliDaemon.js standalone' \
+  'developer  608  1  03:00:00  0.0  20000 /usr/local/bin/node /project/app.js /project/node_modules/@playwright/cli/node_modules/playwright-core/lib/entry/cliDaemon.js unrelated' \
+  'developer  609  1  00:30  0.0  20000 /usr/local/bin/node /project/node_modules/chrome-devtools-mcp/out/Default/gen/src/bin/chrome-devtools-mcp.js --autoConnect' \
+  'developer  610  1  00:30  0.0  20000 /usr/local/bin/node /project/app.js /project/node_modules/chrome-devtools-mcp/out/Default/gen/src/bin/chrome-devtools-mcp.js' \
+  'developer  611  1  00:30  0.0  20000 /usr/local/bin/node --require=/project/node_modules/playwright-core/lib/entry/cliDaemon.js /project/app.js' >"$FAKE_PS_OUTPUT"
+output="$(run_scan)"
+review_output="${output#*Needs review}"
+[[ "$review_output" == *Playwright* && "$review_output" == *'pid 601'* && "$review_output" == *'pvr-home'* ]] || fail_test 'Playwright session daemon missing from review'
+[[ "$review_output" =~ Chrome[[:space:]]+pid\ 602 && "$review_output" == *'detached debug browser'* ]] || fail_test 'Playwright Chrome missing or mislabeled in review'
+[[ "$review_output" == *'pid 604'* && "$review_output" == *'browser automation server'* ]] || fail_test 'Chrome DevTools MCP server missing from review'
+[[ "$output" != *'pid 603'* && "$output" != *'pid 605'* && "$output" != *'pid 606'* ]] || fail_test 'browser helper, npm wrapper, or other user was reported'
+[[ "$review_output" =~ Playwright[[:space:]]+pid\ 607.*session\ standalone ]] || fail_test 'standalone hoisted Playwright daemon missing from review'
+[[ "$review_output" =~ Chrome\ DevTools\ MCP[[:space:]]+pid\ 609 ]] || fail_test 'direct Node DevTools MCP server missing from review'
+[[ "$output" != *'pid 608'* && "$output" != *'pid 610'* && "$output" != *'pid 611'* ]] || fail_test 'unrelated Node process mentioning an automation entrypoint was reported'
 
 # launchctl kill-hint detection (PVR Labs launch-browser labels only).
 printf '%s\n' \
@@ -575,12 +624,12 @@ while IFS= read -r line; do
 done <<<"$long_name_out"
 
 printf '%s\n' \
-  'developer  9301  1  10:00:00  8.0  100000 /opt/opencode-is-a-really-long-path-component-name-for-terminal-width-testing opencode --serve' >"$FAKE_PS_OUTPUT"
+  'developer  9301  1  10:00:00  25.0  100000 /opt/worker-with-a-really-long-name-for-terminal-width-testing --serve' >"$FAKE_PS_OUTPUT"
 narrow_long="$(SLOPSTOP_WIDTH=20 run_scan)"
 while IFS= read -r line; do
 	((${#line} <= 20)) || fail_test "stacked long name overflowed width 20: ${#line} <$line>"
 done <<<"$narrow_long"
-[[ "$narrow_long" == *'...'* || "$narrow_long" == *'opencode-is-a-rea'* ]] || fail_test 'expected truncated long process name in narrow output'
+[[ "$narrow_long" == *'worker-with-a-rea...'* ]] || fail_test 'expected truncated long process name in narrow output'
 
 make_stub colima 'case "$1 $2" in "status --json") cat "$FAKE_COLIMA_STATUS" ;; esac; case "$1" in stop) echo stopped >>"$FAKE_COLIMA_CALLS" ;; esac'
 printf '%s\n' '{"status":"Running","runtime":"docker"}' >"$FAKE_COLIMA_STATUS"
@@ -633,7 +682,7 @@ set -e
 help_output="$(run_scan --help)"
 [[ "$help_output" == *'Usage: slopstop'* ]] || fail_test 'help failed'
 [[ "$help_output" == *'--stop'* && "$help_output" == *'--stop-safe'* ]] || fail_test 'help missing stop modes'
-[[ "$help_output" == *'Review candidates are never stopped automatically.'* ]] || fail_test 'help missing review safety note'
+[[ "$help_output" == *'select them with --filter and confirm with --stop'* && "$help_output" != *'--pids'* ]] || fail_test 'help missing filtered stop guidance or includes the removed option'
 scan_with_safe="$(run_scan)"
 [[ "$scan_with_safe" == *'Colima'* ]] || fail_test 'expected a safe Colima row for footer check'
 [[ "$scan_with_safe" != *'Run `slopstop --stop`'* ]] || fail_test 'scan still prints long stop how-to footer'
@@ -662,6 +711,117 @@ output="$(
 [[ ! -s "$post_clear_log" ]] || fail_test "expensive command ran after progress clear: $(tr '\n' ' ' <"$post_clear_log")"
 [[ "$output" != *'Preparing report'* && "$output" != *'Sampling CPU'* ]] || fail_test 'progress text leaked into non-TTY output'
 [[ "$output" == *'Needs review'* && "$output" == *'pid 200'* && "$output" == *'opencode'* ]] || fail_test 'review report missing after progress lifecycle'
+
+printf '%s\n' \
+  'developer 710 700 10:00:00 4.0 200000 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome --headless' \
+  'developer 711 700 10:00:00 3.0 200000 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome --headless' \
+  'developer 712 1  10:00:00 2.0 200000 chrome-devtools-mcp' \
+  'developer 713 1  10:00:00 1.0 200000 /opt/bin/codex' \
+  'developer 714 1  10:00:00 0.0 200000 /usr/bin/java org.gradle.launcher.daemon.bootstrap.GradleDaemon' \
+  'developer 715 1  00:10    0.0 200000 /opt/bin/codex' >"$FAKE_PS_OUTPUT"
+printf '%s\n' 'PID STATUS INFO' '714 IDLE 8.5' >"$FAKE_GRADLE_STATUS"
+printf '%s\n' 'PID Status Label' '700 0 xyz.pvrlabs.browser.test' >"$FAKE_LAUNCHCTL_LIST"
+output="$(run_scan --filter Chrome)"
+[[ "$output" == *'pid 710'* && "$output" == *'pid 711'* && "$output" != *'pid 712'* && "$output" != *'pid 713'* ]] || fail_test 'exact name filter selected incorrect review rows'
+[[ "$output" == *"Stop: slopstop --filter 'Chrome' --stop" ]] || fail_test 'footer did not preserve the exact-name filter'
+output="$(run_scan --filter 'Chrome*')"
+[[ "$output" == *'pid 710'* && "$output" == *'pid 712'* && "$output" != *'Colima'* ]] || fail_test 'wildcard did not filter both sections'
+expected_footer="$(printf "\n\nStop: slopstop --filter 'Chrome*' --stop\n")"
+[[ "$output" == *"$expected_footer" && "${output%"$expected_footer"}" != *$'\n' ]] || fail_test 'contextual footer or spacing incorrect'
+output="$(run_scan --filter "Chrome[!']*")"
+[[ "$output" == *"Stop: slopstop --filter 'Chrome[!'\\'']*' --stop" ]] || fail_test 'footer did not shell-quote the explicit filter'
+output="$(run_scan)"
+[[ "$output" == *"$expected_footer" ]] || fail_test 'unfiltered report did not suggest a relevant stop pattern'
+output="$(SLOPSTOP_WIDTH=20 run_scan --filter Chrome)"
+[[ "$output" == *$'\n\nSee slopstop --help' ]] || fail_test 'narrow report did not fall back to a help hint'
+while IFS= read -r line; do
+	((${#line} <= 20)) || fail_test "filtered report overflowed width 20: <$line>"
+done <<<"$output"
+output="$(run_scan --filter codex)"
+[[ "$output" == *'pid 713'* && "$output" != *'pid 715'* && "$output" == *"Stop: slopstop --filter 'codex' --stop" && "$output" != *Chrome* ]] || fail_test 'non-Chrome footer or eligibility incorrect'
+output="$(run_scan --filter chrome)"
+[[ "$output" == *$'Needs review\n(none)' && "$output" != *'Stop:'* ]] || fail_test 'filter matched despite wrong case or printed an empty footer'
+output="$(run_scan --filter Gradle)"
+[[ "$output" == *'idle daemon'* && "$output" != *'pid 714'* && "$output" != *'Stop:'* ]] || fail_test 'safe-only filter showed an excluded PID or footer'
+[[ "$output" == *"Use: slopstop --filter 'Gradle' --stop-safe"* && "$output" != *'use --stop-safe'* ]] || fail_test 'safe-stop hint omitted the active filter'
+output="$(SLOPSTOP_WIDTH=30 run_scan --filter 'Grad*')"
+[[ "$output" == *$'Safe to stop\nSee slopstop --help'* && "$output" != *'--stop-safe'* ]] || fail_test 'narrow safe-stop hint suggested an unfiltered or truncated command'
+if run_scan --filter >/dev/null 2>&1 || run_scan --filter --stop >/dev/null 2>&1; then fail_test 'missing filter pattern accepted'; fi
+if run_scan --pids >/dev/null 2>&1; then fail_test 'removed --pids option accepted'; fi
+for first_stop_option in --stop --stop-safe; do
+	other_stop_option=--stop
+	[[ "$first_stop_option" != --stop ]] || other_stop_option=--stop-safe
+	if output="$(run_scan --filter Chrome "$first_stop_option" "$other_stop_option" 2>&1)"; then
+		fail_test 'conflicting stop options accepted'
+	fi
+	[[ "$output" == *'--stop and --stop-safe cannot be combined'* ]] || fail_test 'conflicting stop options did not explain the error'
+done
+
+export FAKE_STOP_CALLS="$test_root/stop-calls"
+printf '%s\n' 'kill() { printf "kill %s %s\n" "$1" "$2" >>"$FAKE_STOP_CALLS"; [[ "$2" != "${FAKE_KILL_FAILURE:-}" ]]; }' >"$test_root/mock-kill"
+make_stub launchctl '
+case "$1" in
+  list)
+    if [[ -n "${FAKE_LAUNCHCTL_RECHECK:-}" && -e "$FAKE_LAUNCHCTL_RECHECK.marker" ]]; then
+      cat "$FAKE_LAUNCHCTL_RECHECK"
+    else
+      [[ -z "${FAKE_LAUNCHCTL_RECHECK:-}" ]] || : >"$FAKE_LAUNCHCTL_RECHECK.marker"
+      cat "$FAKE_LAUNCHCTL_LIST"
+    fi
+    ;;
+  remove) printf "remove %s\n" "$2" >>"$FAKE_STOP_CALLS"; [[ -z "${FAKE_REMOVE_FAILURE:-}" ]] ;;
+esac'
+: >"$FAKE_STOP_CALLS"
+output="$(BASH_ENV="$test_root/mock-kill" run_scan --filter 'Chrome*' --stop <<<n 2>&1)" || fail_test 'declining filtered stop failed'
+[[ "$output" == *'pid 712'*'3 selected review candidates?'* && ! -s "$FAKE_STOP_CALLS" ]] || fail_test 'declined stop did not show candidates or still stopped them'
+output="$(BASH_ENV="$test_root/mock-kill" run_scan --filter 'Chrome*' --stop <<<y 2>&1)" || fail_test 'confirmed filtered stop failed'
+[[ "$(cat "$FAKE_STOP_CALLS")" == $'remove xyz.pvrlabs.browser.test\nkill -TERM 712' && "$output" != *'Stop: slopstop'* ]] || fail_test 'filtered stop did not deduplicate launchctl removal or send SIGTERM'
+
+: >"$FAKE_STOP_CALLS"
+output="$(FAKE_PS_RECHECK_START=12:01:00 BASH_ENV="$test_root/mock-kill" run_scan --filter Chrome --stop <<<y 2>&1)" || fail_test 'changed process stop check failed'
+[[ "$output" == *'pid 710: process identity changed'* && ! -s "$FAKE_STOP_CALLS" ]] || fail_test 'changed process start time was ignored'
+printf '%s\n' 'PID Status Label' '700 0 xyz.pvrlabs.browser.changed' >"$test_root/launchctl-recheck"
+output="$(FAKE_LAUNCHCTL_RECHECK="$test_root/launchctl-recheck" BASH_ENV="$test_root/mock-kill" run_scan --filter Chrome --stop <<<y 2>&1)" || fail_test 'changed launchctl stop check failed'
+[[ "$output" == *'pid 710: launchctl association changed'* && ! -s "$FAKE_STOP_CALLS" ]] || fail_test 'changed launchctl association was ignored'
+: >"$test_root/launchctl-unavailable.marker"
+if output="$(FAKE_LAUNCHCTL_RECHECK="$test_root/launchctl-unavailable" BASH_ENV="$test_root/mock-kill" run_scan --filter Chrome --stop <<<y 2>&1)"; then
+	fail_test 'unavailable launchctl association returned success'
+fi
+[[ "$output" == *'Failed to verify launchctl association for pid 710'* && ! -s "$FAKE_STOP_CALLS" ]] || fail_test 'unavailable launchctl association allowed a stop'
+printf '%s\n' 'PID Status Label' '710 0 com.example.direct' '700 0 com.example.wrapper' >"$FAKE_LAUNCHCTL_LIST"
+output="$(BASH_ENV="$test_root/mock-kill" run_scan --filter Chrome --stop <<<y 2>&1)" || fail_test 'unrecognized job stop check failed'
+[[ "$output" == *'Skipped pid 710: managed by an unrecognized launchctl job'*'Skipped pid 711: managed by an unrecognized launchctl job'* && ! -s "$FAKE_STOP_CALLS" ]] || fail_test 'browser associated with an unrecognized job was stopped'
+printf '%s\n' 'PID Status Label' >"$FAKE_LAUNCHCTL_LIST"
+output="$(BASH_ENV="$test_root/mock-kill" run_scan --filter Chrome --stop <<<y 2>&1)" || fail_test 'unmanaged browser stop failed'
+[[ "$(cat "$FAKE_STOP_CALLS")" == $'kill -TERM 710\nkill -TERM 711' ]] || fail_test 'unmanaged browsers did not receive SIGTERM'
+: >"$FAKE_STOP_CALLS"
+printf '%s\n' 'PID Status Label' '700 0 xyz.pvrlabs.browser.test' >"$FAKE_LAUNCHCTL_LIST"
+if output="$(FAKE_REMOVE_FAILURE=1 FAKE_KILL_FAILURE=712 BASH_ENV="$test_root/mock-kill" run_scan --filter 'Chrome*' --stop <<<y 2>&1)"; then
+	fail_test 'individual stop failures returned success'
+fi
+[[ "$output" == *'Failed to stop xyz.pvrlabs.browser.test'*'Failed to stop pid 712'* ]] || fail_test 'individual stop failures were not reported'
+[[ "$(cat "$FAKE_STOP_CALLS")" == $'remove xyz.pvrlabs.browser.test\nkill -TERM 712' ]] || fail_test 'failure caused a duplicate stop or prevented a subsequent stop'
+
+: >"$FAKE_STOP_CALLS"; : >"$FAKE_GRADLE_CALLS"; : >"$FAKE_COLIMA_CALLS"
+make_stub colima 'case "$1 $2" in "status --json") cat "$FAKE_COLIMA_STATUS" ;; esac; case "$1" in stop) printf "stopped\n" >>"$FAKE_COLIMA_CALLS" ;; esac'
+output="$(BASH_ENV="$test_root/mock-kill" run_scan --filter Gradle --stop-safe 2>&1)" || fail_test 'filtered safe stop failed'
+[[ "$output" == *'Stopped Gradle daemons'* && -s "$FAKE_GRADLE_CALLS" && ! -s "$FAKE_COLIMA_CALLS" && ! -s "$FAKE_STOP_CALLS" ]] || fail_test 'safe stop acted outside the filter'
+output="$(BASH_ENV="$test_root/mock-kill" run_scan --filter 'Chrome*' --stop-safe 2>&1)" || fail_test 'review-only safe stop failed'
+[[ ! -s "$FAKE_STOP_CALLS" ]] || fail_test 'safe stop acted on review candidates'
+output="$(BASH_ENV="$test_root/mock-kill" run_scan --stop <<<y 2>&1)" || fail_test 'unfiltered stop failed'
+[[ "$output" == *'Stop all '*'safe candidates?'* && ! -s "$FAKE_STOP_CALLS" ]] || fail_test 'unfiltered stop acted on review candidates'
+
+: >"$FAKE_STOP_CALLS"
+printf '%s\n' \
+  'developer 720 1 10:00:00 2.0 200000 chrome-devtools-mcp' \
+  'developer 721 720 10:00:00 1.0 200000 chrome-devtools-mcp' >"$FAKE_PS_OUTPUT"
+printf '%s\n' 'developer 721 1 10:00:00 1.0 200000 chrome-devtools-mcp' >"$test_root/after-parent"
+output="$(FAKE_PS_AFTER_PARENT="$test_root/after-parent" BASH_ENV="$test_root/mock-kill" run_scan --filter 'Chrome DevTools MCP' --stop <<<y 2>&1)" || fail_test 'stop failed after the selected parent exited'
+[[ "$(cat "$FAKE_STOP_CALLS")" == $'kill -TERM 720\nkill -TERM 721' ]] || fail_test 'reparented child was not stopped after its parent'
+
+printf '%s\n' 'developer 722 1 10:00:00 25.0 200000 /opt/bin/+worker' >"$FAKE_PS_OUTPUT"
+output="$(run_scan)"
+[[ "$output" == *"Stop: slopstop --filter '\\+*' --stop" ]] || fail_test 'generated stop pattern for a punctuation-prefixed name was too broad'
 
 bash -n "$runner" || fail_test 'syntax check failed'
 python3 "$root/tests/test-slopstop-terminal-labels.py" || fail_test 'Terminal AppleScript tests failed'

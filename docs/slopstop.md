@@ -6,6 +6,30 @@ tests live in `../scripts/` and `../tests/`.
 Executable: `../scripts/slopstop` (from this directory), or `slopstop` when
 the repository's `scripts/` directory is on `PATH`.
 
+## Select workloads
+
+`--filter <pattern>` matches displayed names in both sections with a
+case-sensitive Bash glob. Quote the pattern to keep your shell from expanding
+it against filenames. SlopStop applies its usual eligibility rules first.
+
+```bash
+slopstop --filter 'Chrome*'
+slopstop --filter 'Chrome*' --stop
+slopstop --filter Gradle --stop-safe
+```
+
+To stop review candidates, use `--filter <pattern> --stop`. SlopStop shows the
+matching safe and review candidates and asks for one confirmation. It rechecks
+each review process's owner, PID, start time, and command line, then
+uses SIGTERM for ordinary processes. For a recognized launch-browser job, it
+rechecks the launchctl association and removes the job once. SlopStop skips
+browsers managed by other launchctl jobs. If you omit the filter, `--stop`
+offers to stop verified safe workloads only. Choose either `--stop` or
+`--stop-safe` per invocation.
+
+Reports include PIDs for review candidates. The stop suggestion preserves the
+active filter when supplied.
+
 ## Safe to stop
 
 Only when authoritative idle evidence exists:
@@ -16,16 +40,20 @@ Only when authoritative idle evidence exists:
 | Gradle | `gradle --status` shows only IDLE daemons | `gradle --stop` |
 | mvnd | `mvnd --status` shows only IDLE daemons | `mvnd --stop` |
 
-Use `--stop` (confirm once) or `--stop-safe`. Revalidated immediately before stop.
+Use `--stop` (confirm once) or `--stop-safe`. Both accept a name filter and
+revalidate safe workloads immediately before using their lifecycle commands.
 
 Kotlin daemons stay **Needs review** unless covered by Gradle status.
 
-## Needs review (never auto-stopped)
+## Needs review
 
-- **`python -m http.server`** — age ≥8h only (no CPU/RSS gate); detail includes port (default 8000). Never safe-to-stop.
+Review candidates require an explicit filter and confirmation to stop through SlopStop.
+
+- **`python -m http.server`** — matches Python running the `http.server` module; age ≥8h only (no CPU/RSS gate). Detail includes the port (default 8000). Never safe-to-stop.
 - **Lima host agents** — `limactl hostagent` processes use the same review thresholds as Docker Desktop and OrbStack. Inspect instances with `limactl list`; never auto-stopped.
 - Allowlisted workloads (Codex, Claude, OpenCode, other dev servers, JVM daemons not proven idle, …) with **age/CPU/RSS** gates (see thresholds below)
 - **Detached debug browsers** — main Chrome/Chromium/Edge/Brave binary with headless and/or remote-debugging flags; **no** age/CPU/RSS gate; helpers and interactive sessions ignored. When SlopStop can associate the browser with a PVR Labs launch-browser job, it prints `kill: launchctl remove <label>`.
+- **Browser automation** lists Playwright CLI session daemons and Chrome DevTools MCP servers at any age or resource usage, including when their Chrome instance is closed. Node invocations are recognized when the package entrypoint immediately follows the Node executable. SlopStop also recognizes the `chrome-devtools-mcp` process title.
 - **Docker Desktop / OrbStack** — main app binary only (not backends/helpers); same review thresholds as Lima. These are resource-based review hints, without a container-idleness check.
 
 ### Resource gates (ps heuristic)
@@ -47,7 +75,8 @@ memory footprint. The memory rule does not require CPU activity;
 age alone does not establish that a process is abandoned. Codex and Claude
 recognition covers native executables and canonical Node/Bun invocations with
 the package entrypoint immediately after the runtime executable. Runtime options
-before the entrypoint are not recognized by this matcher.
+before the entrypoint are not recognized by this matcher. OpenCode recognition
+covers the `opencode` executable and `bun run opencode`.
 
 Memory matches are labeled `old developer process ≥100 MiB` for recognized workloads
 and `old high-memory process` for the generic fallback.

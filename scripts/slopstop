@@ -17,9 +17,11 @@ readonly RUNTIME_REVIEW_RSS_KB=$((512 * 1024))
 # Two-column layout: name min width + gap + details. PID/metrics live in details.
 readonly NAME_COLUMN_WIDTH=12
 readonly MIN_DETAIL_WIDTH=20
+readonly -a PROCESS_COLUMNS=(-o user= -o pid= -o ppid= -o tty= -o etime= -o '%cpu=' -o rss= -o lstart= -o command=)
 # Review CPU uses instantaneous ps %CPU as a fast heuristic (review-only).
 
 mode="scan"
+filter_pattern=""
 tmp_dir=""
 terminal_query_pid=""
 current_user=""
@@ -27,6 +29,7 @@ ps_command=""
 sort_command=""
 progress_active=0
 progress_shown_marked=0
+launchctl_snapshot_ok=0
 gradle_idle_count=0
 mvnd_idle_count=0
 # Space-padded PID set — no per-row external grep.
@@ -38,12 +41,19 @@ review_tty=(); review_agent=(); terminal_tty=(); terminal_title=()
 usage() {
 	printf '%s\n' \
 		"SlopStop $AGENT_SCRIPTS_VERSION" \
-		"Usage: slopstop [--stop|--stop-safe|--help]" \
+		"Usage: slopstop [--filter <pattern>] [--stop|--stop-safe]" \
+		"       slopstop --help" \
 		"  (default)   Scan and report only; never changes machine state." \
-		"  --stop      Stop all safe candidates after one y/N confirmation." \
-		"  --stop-safe Stop all safe candidates without prompting." \
+		"  --filter    Match displayed workload names with a case-sensitive Bash glob." \
+		"  --stop      Confirm once to stop safe candidates and explicitly filtered review candidates." \
+		"  --stop-safe Stop matching verified safe candidates without prompting." \
 		"  --help      Show this help." \
-		"Review candidates are never stopped automatically."
+		"To stop review candidates, select them with --filter and confirm with --stop." \
+		"" \
+		"Examples" \
+		"  slopstop --filter 'Chrome*'" \
+		"  slopstop --filter 'Chrome*' --stop" \
+		"  slopstop --filter Gradle --stop-safe"
 }
 fail() { printf 'Error: %s\n' "$1" >&2; exit 1; }
 cleanup() {
@@ -89,13 +99,25 @@ trap interrupt INT
 
 while (($# > 0)); do
 	case "$1" in
-		--stop) mode="prompt" ;;
-		--stop-safe) mode="safe" ;;
+		--stop)
+			[[ "$mode" != safe ]] || fail "--stop and --stop-safe cannot be combined"
+			mode="prompt"
+			;;
+		--stop-safe)
+			[[ "$mode" != prompt ]] || fail "--stop and --stop-safe cannot be combined"
+			mode="safe"
+			;;
+		--filter)
+			[[ -n "${2:-}" && "$2" != --* && "$2" != -h ]] || fail "--filter requires a pattern"
+			filter_pattern="$2"
+			shift
+			;;
 		--help|-h) usage; exit 0 ;;
 		*) usage >&2; exit 1 ;;
 	esac
 	shift
 done
+shopt -u nocasematch
 
 [[ "$(uname -s)" == "Darwin" ]] ||
 	fail "SlopStop supports macOS only. For support on another platform, open an issue or discussion at https://github.com/ejboy/agent-scripts"
@@ -112,16 +134,21 @@ launchctl_services="$tmp_dir/launchctl-services"
 
 take_snapshot() {
 	local destination="$1"
-	"$ps_command" -axo user= -o pid= -o ppid= -o tty= -o etime= -o '%cpu=' -o rss= -o command= >"$destination" || fail "could not read the process table"
+	"$ps_command" -axww "${PROCESS_COLUMNS[@]}" >"$destination" || fail "could not read the process table"
 }
 
 collect_and_prepare_reviews() {
 	show_scan_progress "Preparing report..."
-	collect_launchctl_services
+	if collect_launchctl_services; then launchctl_snapshot_ok=1; fi
 	take_snapshot "$process_snapshot"
 	collect_reviews "$process_snapshot"
 	collect_terminal_labels
 	clear_scan_progress
+}
+
+matches_filter() {
+	# shellcheck disable=SC2053
+	[[ -z "$filter_pattern" || "$1" == $filter_pattern ]]
 }
 
 format_age() {
@@ -162,23 +189,20 @@ is_detached_browser() {
 browser_display_name() {
 	local command_line="$1"
 	case "$command_line" in
-		*Edge*) printf 'Edge' ;;
-		*Brave*) printf 'Brave' ;;
-		*Chromium*) printf 'Chromium' ;;
+		'/Applications/Microsoft Edge.app/'*) printf 'Edge' ;;
+		'/Applications/Brave Browser.app/'*) printf 'Brave' ;;
+		'/Applications/Chromium.app/'*) printf 'Chromium' ;;
 		*) printf 'Chrome' ;;
 	esac
 }
 
 # launchctl submit-style jobs (launch-browser) run the browser as a child of a
 # per-instance job. Snapshot launchctl's job table once so a detached browser
-# can print a kill hint (launchctl remove <label>). Only launch-browser labels
-# are accepted; labels are treated as data, never shell syntax.
+# can print a kill hint (launchctl remove <label>).
 collect_launchctl_services() {
-	command -v launchctl >/dev/null 2>&1 || return 0
-	launchctl list 2>/dev/null >"$launchctl_services" || true
+	launchctl list >"$launchctl_services" 2>/dev/null
 }
-# Exact numeric PID match in the cached job table; accept only launch-browser
-# labels (xyz.pvrlabs.browser.*) made of conservative characters.
+# Exact PID match. Only launch-browser labels can be used with launchctl remove.
 launchctl_label_for_pid() {
 	local pid="$1" line label
 	[[ -s "$launchctl_services" ]] || return 1
@@ -186,7 +210,7 @@ launchctl_label_for_pid() {
 		[[ "$line" =~ ^([0-9]+)[[:space:]]+[0-9-]+[[:space:]]+(.+)$ ]] || continue
 		[[ "${BASH_REMATCH[1]}" == "$pid" ]] || continue
 		label="${BASH_REMATCH[2]}"
-		[[ "$label" =~ ^xyz\.pvrlabs\.browser\.[A-Za-z0-9._-]+$ ]] || continue
+		[[ "$label" =~ ^xyz\.pvrlabs\.browser\.[A-Za-z0-9._-]+$ ]] || label="unrecognized"
 		printf '%s\n' "$label"
 		return 0
 	done <"$launchctl_services"
@@ -227,13 +251,13 @@ container_app_display_name() {
 # python -m http.server: age-only review (≥8h), never safe-to-stop.
 # Generic python apps are not matched; only the stdlib module form.
 is_python_http_server() {
-	local command_line="$1"
-	[[ "$command_line" == *'-m http.server'* ]]
+	local name="$1" command_line="$2"
+	[[ "$name" =~ ^python([0-9]+(\.[0-9]+)*)?$ ]] &&
+		[[ "$command_line" =~ ^[^[:space:]]+[[:space:]]+(-[bBdEIOPqRsSuv]+[[:space:]]+)*-m[[:space:]]+http\.server([[:space:]].*|$) ]]
 }
 # Port from positional arg after http.server; skip option values. Default 8000.
 python_http_server_port() {
-	local command_line="$1" rest token prev="" port=""
-	rest="${command_line#*http.server}"
+	local rest="$1" token prev="" port=""
 	for token in $rest; do
 		case "$prev" in
 			-b|--bind|-d|--directory|-p|--protocol) prev="$token"; continue ;;
@@ -269,7 +293,6 @@ is_agent_process() {
 is_allowlisted_process() {
 	local name="$1" command_line="$2"
 	is_agent_process "$name" "$command_line" && return 0
-	[[ "$command_line" == *opencode* ]] && return 0
 	case "$name:$command_line" in
 		java:*GradleDaemon*|java:*org.gradle.launcher.daemon*|java:*gradle*daemon*|java:*KotlinCompileDaemon*|java:*kotlin-daemon*|java:*org.jetbrains.kotlin.daemon*|java:*mvnd*|java:*maven.daemon*) return 0 ;;
 		mvnd:*|gradle:*|kotlin-daemon:*) return 0 ;;
@@ -280,7 +303,6 @@ is_allowlisted_process() {
 	return 1
 }
 # Obvious macOS services are not useful generic review candidates.
-# This exclusion applies only to the generic CPU/memory fallback.
 is_generic_system_process() {
 	local name="$1" command_line="$2"
 
@@ -294,9 +316,6 @@ is_generic_system_process() {
 
 	return 1
 }
-# Return 0 when the command line belongs to a Chrome, Chromium, Edge, or Brave
-# app bundle. Browser-helper exclusions are scoped to these bundles so unrelated
-# processes using similar options (--type=, crashpad) are not hidden.
 is_browser_app_process() {
 	local command_line="$1"
 	case "$command_line" in
@@ -304,11 +323,8 @@ is_browser_app_process() {
 	esac
 	return 1
 }
-# Deliberately excluded from review regardless of age or CPU: interactive
-# browser main binaries, browser helpers, container-app backends/helpers, and
-# raw VM host processes (qemu, Virtualization.framework). "Not recognized" by
-# the detectors above must not become eligible for the generic fallback; these
-# processes are explicitly recognized as not listed.
+# After checking for supported main app processes, exclude browser and
+# container bundles and raw VM host processes from other workload rules.
 is_not_listed_process() {
 	local name="$1" command_line="$2"
 
@@ -321,17 +337,7 @@ is_not_listed_process() {
 		qemu-system-*|qemu-kvm|com.docker.*|com.orbstack.*) return 0 ;;
 	esac
 
-	if is_browser_app_process "$command_line"; then
-		case "$command_line" in
-			'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'*|'/Applications/Chromium.app/Contents/MacOS/Chromium'*|'/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'*|'/Applications/Brave Browser.app/Contents/MacOS/Brave Browser'*) return 0 ;;
-			*crashpad*|*--type=*) return 0 ;;
-		esac
-		case "$name" in
-			*'Chrome Helper'*|*'Chromium Helper'*|*'Edge Helper'*|*'Brave Helper'*) return 0 ;;
-		esac
-	fi
-
-	return 1
+	is_browser_app_process "$command_line"
 }
 is_review_candidate() {
 	local age="$1" cpu_int="${2%.*}" rss="$3"
@@ -349,11 +355,11 @@ is_excluded_review_pid() {
 }
 
 collect_reviews() {
-	local snapshot="$1" user pid ppid tty elapsed cpu rss command_line age name
+	local snapshot="$1" user pid ppid tty elapsed cpu rss weekday month day clock year command_line age name
 	local value days hours minutes seconds first reason cpu_int launch_label agent
 	local formatted_age formatted_cpu formatted_memory
 	: >"$tmp_dir/reviews"
-	while read -r user pid ppid tty elapsed cpu rss command_line; do
+	while read -r user pid ppid tty elapsed cpu rss weekday month day clock year command_line; do
 		[[ -n "${pid:-}" && "$pid" != "PID" ]] || continue
 		[[ "$user" == "$current_user" ]] || continue
 		[[ "$pid" =~ ^[0-9]+$ && "$rss" =~ ^[0-9]+$ ]] || continue
@@ -369,6 +375,8 @@ collect_reviews() {
 
 		first="${command_line%% *}"
 		name="${first##*/}"
+		[[ "$pid" == "$$" ]] && continue
+		is_generic_system_process "$name" "$command_line" && continue
 		launch_label=""
 		if is_detached_browser "$command_line"; then
 			name="$(browser_display_name "$command_line")"
@@ -378,10 +386,19 @@ collect_reviews() {
 			is_review_candidate "$age" "$cpu" "$rss" "$RUNTIME_REVIEW_RSS_KB" || continue
 			name="$(container_app_display_name "$command_line")"
 			reason="container runtime"
-		elif is_python_http_server "$command_line"; then
+		elif is_not_listed_process "$name" "$command_line"; then
+			continue
+		elif [[ "$name" == node && "$command_line" =~ ^[^[:space:]]+[[:space:]]+(/|[^-[:space:]][^[:space:]]*/)?playwright-core/lib/entry/cliDaemon\.js[[:space:]]+([^[:space:]]+) ]]; then
+			name="Playwright"
+			reason="session ${BASH_REMATCH[2]}"
+		elif [[ "$name" == chrome-devtools-mcp ]] ||
+			[[ "$name" == node && "$command_line" =~ ^[^[:space:]]+[[:space:]]+(/|[^-[:space:]][^[:space:]]*/)?chrome-devtools-mcp/([^[:space:]]*/)?bin/chrome-devtools-mcp\.js([[:space:]]|$) ]]; then
+			name="Chrome DevTools MCP"
+			reason="browser automation server"
+		elif is_python_http_server "$name" "$command_line"; then
 			# Age-only: idle leftovers are the useful signal; never auto-stop.
 			((age >= MIN_OLD_AGE_SECONDS)) || continue
-			reason="old dev server; port $(python_http_server_port "$command_line")"
+			reason="old dev server; port $(python_http_server_port "${BASH_REMATCH[2]}")"
 		elif is_lima_hostagent "$name" "$command_line"; then
 			is_review_candidate "$age" "$cpu" "$rss" "$RUNTIME_REVIEW_RSS_KB" || continue
 			name="Lima"
@@ -397,9 +414,6 @@ collect_reviews() {
 					reason="old developer process ≥100 MiB"
 				fi
 			else
-				[[ "$pid" == "$$" ]] && continue
-				is_not_listed_process "$name" "$command_line" && continue
-				is_generic_system_process "$name" "$command_line" && continue
 				((age >= MIN_OLD_AGE_SECONDS)) || continue
 				if ((cpu_int >= HIGH_CPU_PERCENT)); then
 					reason="old high-CPU process"
@@ -411,6 +425,7 @@ collect_reviews() {
 			fi
 		fi
 
+		matches_filter "$name" || continue
 		agent=-
 		is_agent_process "$name" "$command_line" && agent=agent
 		printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$pid" "$name" "$age" "$cpu" "$rss" "$reason" "$tty" "$agent" "$launch_label" >>"$tmp_dir/reviews"
@@ -431,6 +446,7 @@ collect_reviews() {
 	done < <(LC_ALL=C "$sort_command" -t $'\t' -k4,4nr "$tmp_dir/reviews")
 }
 add_safe() {
+	matches_filter "$1" || return 0
 	safe_name+=("$1"); safe_age+=("$2"); safe_cpu+=("$3"); safe_memory+=("$4"); safe_details+=("$5"); safe_id+=("$6")
 }
 
@@ -636,6 +652,22 @@ print_continuation_line() {
 	((avail < 1)) && avail=1
 	printf '  %s\n' "$(truncate_detail "$text" "$avail")"
 }
+quote_filter_pattern() {
+	local escaped_quote="'\\''"
+	if [[ "$1" == *[[:cntrl:]]* ]]; then
+		printf '%q' "$1"
+	else
+		printf "'%s'" "${1//\'/$escaped_quote}"
+	fi
+}
+print_command_hint() {
+	local hint="$1" width="$2" LC_ALL=C
+	if ((${#hint} > width)); then
+		hint='See slopstop --help'
+		if ((${#hint} > width)); then hint="$(truncate_detail 'Help' "$width")"; fi
+	fi
+	printf '%s\n' "$hint"
+}
 print_safe_section() {
 	local width i detail safe_pid header
 	width="$(terminal_width)"
@@ -651,7 +683,10 @@ print_safe_section() {
 		return
 	fi
 	header='Safe to stop (use --stop-safe to stop without prompting)'
-	if ((${#header} > width)); then
+	if [[ -n "$filter_pattern" ]]; then
+		printf 'Safe to stop\n'
+		print_command_hint "Use: slopstop --filter $(quote_filter_pattern "$filter_pattern") --stop-safe" "$width"
+	elif ((${#header} > width)); then
 		printf 'Safe to stop\n'
 		printf '  %s\n' "$(truncate_detail 'use --stop-safe to stop without prompting' $((width > 2 ? width - 2 : width)))"
 	else
@@ -765,25 +800,36 @@ print_review_section() {
 			done
 		fi
 		kill_hint="${review_kill[i]:-}"
-		if [[ -n "$kill_hint" ]]; then
+		if [[ -n "$kill_hint" && "$kill_hint" != unrecognized ]]; then
 			print_continuation_line "kill: launchctl remove $kill_hint" "$width"
 		fi
 	done
 	printf '\n'
 }
-print_footer() { :; }
+print_footer() {
+	[[ "$mode" == scan && ${#review_name[@]} -gt 0 ]] || return 0
+	local pattern="$filter_pattern" name="${review_name[0]}" prefix
+	if [[ -z "$pattern" ]]; then
+		if [[ -z "$name" ]]; then
+			print_command_hint 'See slopstop --help' "$(terminal_width)"
+			return
+		fi
+		prefix="${name%%[![:alnum:]_.-]*}"
+		if [[ -z "$prefix" || "$prefix" == --* ]]; then
+			prefix="\\${name:0:1}"
+		fi
+		pattern="$prefix*"
+	fi
+	print_command_hint "Stop: slopstop --filter $(quote_filter_pattern "$pattern") --stop" "$(terminal_width)"
+}
 
 revalidate_colima() { colima_still_safe; }
 revalidate_gradle() { gradle_still_safe; }
 revalidate_mvnd() { mvnd_still_safe; }
 
 stop_safe_candidates() {
-	local i status=0 answer candidate_count="${#safe_name[@]}"
+	local i status=0 candidate_count="${#safe_name[@]}"
 	local colima_bin gradle_bin mvnd_bin
-	if [[ "$mode" == prompt ]]; then
-		printf 'Stop all %d safe candidates? [y/N] ' "${#safe_name[@]}" >&2; IFS= read -r answer || answer=""
-		case "$answer" in y|Y|yes|YES|Yes) ;; *) return 0 ;; esac
-	fi
 	for ((i=0; i<candidate_count; i++)); do
 		if [[ "${safe_id[i]}" == colima ]]; then
 			if ! revalidate_colima; then printf 'Skipped %s: state changed\n' "${safe_name[i]}"; continue; fi
@@ -817,6 +863,84 @@ stop_safe_candidates() {
 	return "$status"
 }
 
+process_identity() {
+	local target="$1" user pid ppid tty elapsed cpu rss weekday month day clock year command_line
+	while read -r user pid ppid tty elapsed cpu rss weekday month day clock year command_line; do
+		[[ "$pid" == "$target" && "$user" == "$current_user" && "$year" =~ ^[0-9]{4}$ && -n "$command_line" ]] || continue
+		printf '%s\t%s %s %s %s %s\t%s\n' "$ppid" "$weekday" "$month" "$day" "$clock" "$year" "$command_line"
+		return 0
+	done
+	return 1
+}
+
+stop_review_candidates() {
+	local i pid before after ppid command_line label current_label status=0 removed_labels=" "
+	for ((i=0; i<${#review_pid[@]}; i++)); do
+		pid="${review_pid[i]}"
+		label="${review_kill[i]}"
+		if [[ -n "$label" && "$removed_labels" == *" $label "* ]]; then continue; fi
+		if [[ "$pid" == "$$" || "$pid" -le 1 ]] ||
+			! before="$(process_identity "$pid" <"$process_snapshot")" ||
+			! after="$(process_identity "$pid" < <("$ps_command" -ww -p "$pid" "${PROCESS_COLUMNS[@]}" 2>/dev/null))" ||
+			[[ "${before#*$'\t'}" != "${after#*$'\t'}" ]]; then
+			printf 'Skipped pid %s: process identity changed or unavailable\n' "$pid" >&2
+			continue
+		fi
+		IFS=$'\t' read -r ppid _ command_line <<<"$after"
+		if is_detached_browser "$command_line"; then
+			if ((launchctl_snapshot_ok == 0)) || ! collect_launchctl_services; then
+				printf 'Failed to verify launchctl association for pid %s\n' "$pid" >&2
+				status=1
+				continue
+			fi
+			current_label="$(launchctl_label_for_browser "$pid" "$ppid")" || current_label=""
+			if [[ "$label" == unrecognized || "$current_label" == unrecognized ]]; then
+				printf 'Skipped pid %s: managed by an unrecognized launchctl job\n' "$pid" >&2
+				continue
+			fi
+			if [[ "$label" != "$current_label" ]]; then
+				printf 'Skipped pid %s: launchctl association changed\n' "$pid" >&2
+				continue
+			fi
+		fi
+		if [[ -n "$label" ]]; then
+			removed_labels+="$label "
+			if launchctl remove "$label"; then
+				printf 'Stopped %s\n' "$label"
+			else
+				printf 'Failed to stop %s\n' "$label" >&2
+				status=1
+			fi
+		elif kill -TERM "$pid"; then
+			printf 'Sent SIGTERM to pid %s\n' "$pid"
+		else
+			printf 'Failed to stop pid %s\n' "$pid" >&2
+			status=1
+		fi
+	done
+	return "$status"
+}
+
+stop_selected_candidates() {
+	local safe_count="${#safe_name[@]}" review_count=0 answer status=0
+	if [[ "$mode" == prompt && -n "$filter_pattern" ]]; then
+		review_count="${#review_pid[@]}"
+	fi
+	((safe_count + review_count > 0)) || return 0
+	if [[ "$mode" == prompt ]]; then
+		if [[ -n "$filter_pattern" ]]; then
+			printf 'Stop %d selected safe and %d selected review candidates? [y/N] ' "$safe_count" "$review_count" >&2
+		else
+			printf 'Stop all %d safe candidates? [y/N] ' "$safe_count" >&2
+		fi
+		IFS= read -r answer || answer=""
+		case "$answer" in y|Y|yes|YES|Yes) ;; *) return 0 ;; esac
+	fi
+	stop_safe_candidates || status=1
+	if ((review_count > 0)); then stop_review_candidates || status=1; fi
+	return "$status"
+}
+
 excluded_review_pids=" "
 detect_colima
 detect_gradle
@@ -825,7 +949,6 @@ print_safe_section
 collect_and_prepare_reviews
 print_review_section
 print_footer
-if [[ "$mode" != scan && ${#safe_name[@]} -gt 0 ]]; then
-	stop_safe_candidates
-	exit $?
+if [[ "$mode" != scan ]]; then
+	stop_selected_candidates
 fi
