@@ -105,8 +105,10 @@ if [[ ":$PATH:" == *":$bin_dir:"* ]]; then
 	printf 'The four core commands are ready to use from %s.\n' "$bin_dir"
 else
 	printf 'The command symlinks were created in %s, which is not currently on PATH.\n' "$bin_dir"
+	printf 'Recommended setup for your shell startup file\n'
+	printf 'export PATH="$HOME/.local/bin:$PATH"\n'
 fi
-printf '\nFor all current and future Agent Scripts, add this line to your shell startup file:\n'
+printf '\nOptional access to additional utilities in your shell startup file\n'
 printf 'export PATH="$HOME/.local/share/agent-scripts/scripts:$PATH"\n'
 if [[ "$mode" == git ]]; then
 	printf '\nUpdate this checkout and refresh its command links with:\n'

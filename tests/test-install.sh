@@ -103,7 +103,7 @@ check_output="$(HOME="$archive_home" PATH="$archive_home/.local/bin:$archive_bin
 	"$archive_home/.local/bin/repolink" commands --check)"
 check_status=$?
 set -e
-[[ "$check_status" -ne 0 ]] || fail_test 'repolink commands --check did not report unavailable repository-only commands'
+[[ "$check_status" -eq 0 ]] || fail_test 'repolink commands --check failed on a default installation'
 for command in repolink mvn-lite npm-lite go-lite; do
 	assert_contains "$check_output" "$command" "repolink commands --check omitted $command"
 done

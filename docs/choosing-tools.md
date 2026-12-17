@@ -1,18 +1,19 @@
 # Choosing the right tool
 
-The primary tools in this repository, `mvn-lite`, `npm-lite`, and `go-lite`, target the largest source of context window bloat by stripping output noise from routine builds and tests. Secondary utilities assist with browser automation, VS Code extension testing, and local repository discovery without embedding machine-specific paths in project instructions.
+RepoLink resolves local repositories by stable names. The Lite tools compact routine build and test output. These four commands are available through the default installer links.
 
 ## Quick guide
 
 | Tier | Tool | Use it when | Use something else when |
 | --- | --- | --- | --- |
-| **Primary** | `mvn-lite` | Running routine Maven builds, tests, packaging, installation, or verification | Running reporting or inspection goals, or when ordinary live Maven output is required; use `mvn-lite --full` |
-| **Primary** | `npm-lite` | Running `npm run verify`, `npm run test:unit`, or direct `node --test` | Running any other npm or Node workflow; unsupported commands pass through unchanged |
-| **Primary** | `go-lite` | Running routine `go test` commands while keeping successful output compact | Running non-test Go commands, or when ordinary live test output is required; use `go-lite --full` |
-| **Secondary** | `html-screenshot` | Rendering a local file or URL to a PNG in one command | A persistent interactive browser session is required |
-| **Secondary** | `launch-browser` | Starting and managing a reusable Chrome DevTools session | Only a single screenshot is required |
-| **Secondary** | `vscode-test` | Testing a VS Code extension through repeatable launch, inspection, activation, and screenshot operations | Arbitrary DevTools evaluation or cross-platform editor automation is required |
-| **Secondary** | `repolink` (RepoLink) | Resolving a known machine-local repository or discovering an unknown local repository or helper | The project already provides a correct, stable path or command directly |
+| **Core** | `repolink` (RepoLink) | Resolving a known machine-local repository or discovering an unknown local repository or helper | The project already provides a correct, stable path or command directly |
+| **Core** | `mvn-lite` | Running routine Maven builds, tests, packaging, installation, or verification | Running reporting or inspection goals, or when ordinary live Maven output is required; use `mvn-lite --full` |
+| **Core** | `npm-lite` | Running `npm run verify`, `npm run test:unit`, or direct `node --test` | Running any other npm or Node workflow; unsupported commands pass through unchanged |
+| **Core** | `go-lite` | Running routine `go test` commands while keeping successful output compact | Running non-test Go commands, or when ordinary live test output is required; use `go-lite --full` |
+| **Legacy** | `html-screenshot` | Rendering a local file or URL to a PNG in one command | A persistent interactive browser session is required |
+| **Legacy** | `launch-browser` | Starting and managing a reusable Chrome DevTools session | Only a single screenshot is required |
+| **Specialized (maintenance mode)** | `vscode-test` | Testing a VS Code extension through repeatable launch, inspection, activation, and screenshot operations | Arbitrary DevTools evaluation or cross-platform editor automation is required |
+| **Optional** | [slopstop](slopstop.md) | Reviewing idle macOS developer services | You need a general process manager |
 
 ## Measured output savings
 
@@ -39,37 +40,38 @@ Most baselines in the table are matched direct-command output. The Commons CLI b
 
 The three-project npm table records the version originally measured. That experiment exposed missing ANSI-normalized TAP counts and weak context selection for long failures; both were addressed afterward. The current implementation prints short failures in full and selects marker-aware context for long failures, so its failure byte counts will differ from the historical measurements. It still trusts npm's exit status and discards successful logs, which can hide warnings or errors from a project command that exits successfully.
 
-On failure, all three wrappers preserve the underlying exit status and retain the complete raw log. Compact failure output is intentionally larger than successful output because it must identify the next action. When the summary is insufficient, inspect the retained log, use `mvn-lite --full` for Maven, `go-lite --full` for Go, or run the corresponding `npm` command directly for npm workflows.
+On failure, all three wrappers preserve the underlying exit status and retain the complete raw log. Compact failure output is intentionally larger than successful output because it must identify the next action. When the summary is insufficient, inspect the retained log, use `mvn-lite --full` for Maven, `go-lite --full` for Go, or use `npm-lite --full` for npm workflows.
 
 The measurements do not demonstrate faster execution. Run order, caches, JVM startup, and machine activity make the small observed timing differences unsuitable as performance evidence.
-
-## Browser workflows
-
-Use `html-screenshot` for one-shot rendering. In the experiment it produced a PNG that was byte-identical to the equivalent direct Chrome command. Its value is consistent arguments, input validation, safe output replacement, and concise successful output. It does not use a different rendering engine or make Chrome faster.
-
-Use `launch-browser` when several browser automation actions should share a persistent Chrome DevTools session. It manages the browser profile, launch state, and cleanup. It is not needed for a single screenshot. Reusing an already-active DevTools session that was not started through the expected managed state remains a known limitation.
-
-Use `vscode-test` for macOS VS Code extension sessions. It exposes a stable command prefix for approvals and deliberately limits DevTools inspection to summaries and bounded visible text. Routine success output is one line; full VS Code diagnostics remain in the launch log named by an error.
 
 ## Targeted repository discovery
 
 Required project commands belong directly in that project's `AGENTS.md`. When another local repository is required, prefer a stable alias and resolve it directly:
 
 ```bash
+repolink add ~/src/aibadger
 repolink get aibadger
 ```
 
-Use `repolink list` only when the required repository is unknown. Likewise, check a known optional helper directly:
+Register the checkout once with `add`. Use `repolink show aibadger` for details or `repolink` for an overview. Use `repolink list` only when the required repository is unknown. Likewise, check a known optional helper directly:
 
 ```bash
-repolink command html-screenshot
+repolink command mvn-lite
 ```
 
 Use `repolink commands` only when the needed capability is unknown. `repolink command NAME` checks the named command, while `repolink commands --check` checks every registered command and exits nonzero if any command is unavailable.
 
+The built-ins are `repolink`, `mvn-lite`, `npm-lite`, and `go-lite`. On a clean default installation with `~/.local/bin` on `PATH`, `repolink commands --check` succeeds. It also checks user registrations, so an unavailable custom command still causes a nonzero exit.
+
+Adding the [optional utilities](installation.md#optional-additional-utilities) to `PATH` makes them runnable without registering them in RepoLink. Existing user registrations for these utilities still work. The `repo-map` compatibility command is also excluded from built-in discovery.
+
 The experiments found that targeted `repolink get NAME` guidance matched a supplied static path: both approaches used two shell commands, inspected one repository, and exposed no unrelated repository metadata. Generic discovery was less efficient because it required more commands and exposed the full registry. RepoLink therefore provides portability and discovery rather than an inherent output reduction.
 
-RepoLink exposes a curated set of `agent-scripts` commands as built-in capabilities. The user-editable registry remains at `~/.agent-scripts/repo-map` for compatibility and stores additional repositories, descriptions, notes, and command metadata. Its records use `repo|name|path|description|notes` and `command|name|command|description` lines. It does not scan repositories, infer build systems, manage dependencies, or run project tasks. The deprecated `repo-map` command forwards to `repolink`.
+The user-editable registry remains at `~/.agent-scripts/repo-map` for compatibility and stores additional repositories, descriptions, notes, and command metadata. Its records use `repo|name|path|description|notes` and `command|name|command|description` lines. It does not scan repositories, infer build systems, manage dependencies, or run project tasks. The deprecated `repo-map` command forwards to `repolink`.
+
+## Browser workflows
+
+Prefer Playwright CLI for new browser automation. The [legacy browser tools and specialized VS Code helper](additional-utilities.md) remain available for existing workflows.
 
 ## Evidence
 

@@ -1,6 +1,6 @@
 # SlopStop
 
-macOS-only developer workload scanner. The implementation and repository
+SlopStop is an optional macOS utility for scanning developer workloads. The implementation and repository
 tests live in `../scripts/` and `../tests/`.
 
 Executable: `../scripts/slopstop` (from this directory), or `slopstop` when

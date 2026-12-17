@@ -22,16 +22,16 @@ files unchanged:
 
 New usage should invoke `repolink`.
 
-If `~/.local/bin` is not already on `PATH`, the symlinks still exist but are not
-immediately available by name. For all current and future Agent Scripts, add
-the full repository scripts directory to `PATH`:
+Ensure `~/.local/bin` is on `PATH`. If needed, run the export below and add it to your shell startup file for future sessions.
 
 ```bash
-export PATH="$HOME/.local/share/agent-scripts/scripts:$PATH"
+export PATH="$HOME/.local/bin:$PATH"
+command -v repolink mvn-lite npm-lite go-lite
 ```
 
-Add that line to your shell startup file if you want the complete collection in
-future sessions. Update a Git installation and refresh its command links with:
+## Updates
+
+Update a Git installation and refresh its command links with:
 
 ```bash
 git -C "$HOME/.local/share/agent-scripts" pull --ff-only
@@ -40,22 +40,12 @@ bash "$HOME/.local/share/agent-scripts/install.sh"
 
 An archive installation is updated by rerunning the installer.
 
-## Manual Git installation
+## Optional additional utilities
 
-Clone the repository and add its `scripts/` directory to `PATH`:
+To access all current and future scripts by name, including the [browser and VS Code tools](additional-utilities.md) and [SlopStop](slopstop.md), add this line to your shell startup file.
 
 ```bash
-mkdir -p "$HOME/.local/share"
-git clone https://github.com/ejboy/agent-scripts.git ~/.local/share/agent-scripts
 export PATH="$HOME/.local/share/agent-scripts/scripts:$PATH"
-```
-
-Add the `export` line to your shell startup file, such as `~/.zshrc` or `~/.bashrc`, to make the tools available in future sessions. Open a new shell afterward, or run the `export` command in the current shell. You can then invoke `mvn-lite`, `npm-lite`, `go-lite`, `html-screenshot`, `launch-browser`, `vscode-test`, `repolink`, and (on macOS) `slopstop` by name from any project.
-
-Verify that the shell can find the commands:
-
-```bash
-command -v mvn-lite npm-lite go-lite html-screenshot launch-browser vscode-test repolink slopstop
 ```
 
 ### Codex sandbox access for browser and VS Code tools
@@ -97,11 +87,22 @@ prefix_rule(
 
 Restart Codex after adding the rules. `allow` runs matching commands outside the sandbox without another prompt; `prompt` requires approval for every matching invocation. The internal commands run by these tools do not need separate rules. Do not add equivalent allow rules for `mvn-lite` or `npm-lite`: they intentionally execute project-controlled build scripts and plugins. `repolink` does not require execution outside the sandbox.
 
-After pulling a Git installation, rerun the installer to refresh its command
-links:
+## Manual Git installation
+
+Clone the repository and add its `scripts/` directory to `PATH`:
 
 ```bash
-bash "$HOME/.local/share/agent-scripts/install.sh"
+mkdir -p "$HOME/.local/share"
+git clone https://github.com/ejboy/agent-scripts.git ~/.local/share/agent-scripts
+export PATH="$HOME/.local/share/agent-scripts/scripts:$PATH"
+```
+
+Add the `export` line to your shell startup file, such as `~/.zshrc` or `~/.bashrc`, to make the tools available in future sessions. Open a new shell afterward, or run the `export` command in the current shell. You can then invoke `mvn-lite`, `npm-lite`, `go-lite`, `html-screenshot`, `launch-browser`, `vscode-test`, `repolink`, and (on macOS) `slopstop` by name from any project.
+
+Verify that the shell can find the commands:
+
+```bash
+command -v mvn-lite npm-lite go-lite html-screenshot launch-browser vscode-test repolink slopstop
 ```
 
 ## Skills
@@ -134,7 +135,7 @@ rm -rf "$HOME/.local/share/agent-scripts"
 ```
 
 If you added the full `scripts/` directory to a shell startup file, remove that
-PATH line manually.
+PATH line manually. Generally keep `~/.local/bin` on `PATH` because other tools may share it.
 
 ## Optional: pin mvn-lite in a project
 

@@ -64,15 +64,19 @@ ln -s "$root/scripts/repo-map" "$symlink_path"
 [[ "$(PATH="$root/scripts:$PATH" HOME="$test_root/home" "$symlink_path" get agent-scripts)" == "$expected_root" ]] || fail_test 'symlinked repo-map did not forward to RepoLink'
 output="$(run_repolink show agent-scripts)"
 [[ "$output" == *'Description: Local utilities for AI-assisted development'* ]] || fail_test 'built-in description was missing'
-for builtin_command in mvn-lite html-screenshot launch-browser vscode-test repolink npm-lite go-lite; do
+for builtin_command in mvn-lite repolink npm-lite go-lite; do
 	[[ "$output" == *"$builtin_command"* ]] || fail_test "built-in command was missing: $builtin_command"
 done
 output="$(run_repolink commands)"
 [[ "$output" == *'Registered commands:'* && "$output" == *'mvn-lite'* && "$output" == *'agent-scripts'* ]] || fail_test 'fresh commands omitted built-in capabilities'
-output="$(PATH="$root/scripts:$PATH" run_repolink command html-screenshot)"
-[[ "$output" == *'Command: html-screenshot'* && "$output" == *'Repository: agent-scripts'* && "$output" == *'Status: available'* && "$output" == *"Path: $root/scripts/html-screenshot"* && "$output" == *'Description: Render local HTML or URLs to PNG'* ]] || fail_test 'targeted command lookup did not show the available built-in command'
-output="$(PATH="$root/scripts:$PATH" run_repolink command vscode-test)"
-[[ "$output" == *'Command: vscode-test'* && "$output" == *'Repository: agent-scripts'* && "$output" == *'Status: available'* && "$output" == *"Path: $root/scripts/vscode-test"* && "$output" == *'Description: Compact, approval-friendly VS Code extension testing'* ]] || fail_test 'targeted command lookup did not show vscode-test'
+for optional_command in html-screenshot launch-browser vscode-test slopstop repo-map; do
+	[[ "$output" != *"$optional_command"* ]] || fail_test "unexpected built-in command: $optional_command"
+	if PATH="$root/scripts:$PATH" run_repolink command "$optional_command" >/dev/null 2>&1; then
+		fail_test "unregistered command resolved from PATH: $optional_command"
+	fi
+done
+output="$(PATH="$root/scripts:$PATH" run_repolink command mvn-lite)"
+[[ "$output" == *'Command: mvn-lite'* && "$output" == *'Repository: agent-scripts'* && "$output" == *'Status: available'* && "$output" == *"Path: $root/scripts/mvn-lite"* && "$output" == *'Description: Compact Maven output for builds and tests'* ]] || fail_test 'targeted command lookup did not show the available built-in command'
 output="$(PATH="$root/scripts:$PATH" run_repolink commands --check)"
 [[ "$output" == *'COMMAND'* && "$output" == *'available'* && "$output" == *"$root/scripts/mvn-lite"* ]] || fail_test 'commands --check did not resolve built-in commands'
 [[ "$output" == *"go-lite"* && "$output" == *"$root/scripts/go-lite"* ]] || fail_test 'commands --check did not resolve go-lite'
@@ -81,7 +85,7 @@ fake_bin="$test_root/fake-bin"
 mkdir -p "$fake_bin"
 printf '#!/usr/bin/env bash\nexit 99\n' >"$fake_bin/mktemp"
 chmod +x "$fake_bin/mktemp"
-for action in 'list' 'show agent-scripts' 'get agent-scripts' 'command html-screenshot' 'commands' 'commands --check'; do
+for action in 'list' 'show agent-scripts' 'get agent-scripts' 'command mvn-lite' 'commands' 'commands --check'; do
 	PATH="$fake_bin:$root/scripts:$PATH" run_repolink $action >/dev/null || fail_test "read-only operation required mktemp: $action"
 done
 ! grep -Fq '<<<' "$root/scripts/repolink" || fail_test 'repolink used a temporary-file-backed here-string'
@@ -134,6 +138,8 @@ output="$(run_repolink show first-repository)"
 
 output="$(run_repolink commands)"
 [[ "$output" == *'mvn-lite'* && "$output" == *'first-repository'* && "$output" == *'html-screenshot'* ]] || fail_test 'commands did not aggregate metadata'
+output="$(PATH="$root/scripts:$PATH" run_repolink command html-screenshot)"
+[[ "$output" == *'Repository: first-repository'* && "$output" != *'Repository: agent-scripts'* && "$output" == *'Description: Render HTML to PNG'* && "$output" == *'Status: available'* ]] || fail_test 'user registration for an optional utility was not preserved'
 output="$(PATH="$root/scripts:$PATH" run_repolink command mvn-lite)"
 [[ "$output" == *'Repository: agent-scripts'* && "$output" == *'Repository: first-repository'* ]] || fail_test 'targeted command lookup did not distinguish duplicate registrations'
 

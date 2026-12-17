@@ -1,15 +1,20 @@
 # Agent Skills
 
-Agent Scripts provides these Agent Skills:
+## General-purpose skills
 
 - [`repolink`](repolink/SKILL.md) for targeted repository and local-tool discovery.
-- [`lite-tools`](lite-tools/SKILL.md) for more introverted Maven, npm/Node, and Go test workflows that reduce noisy output and token/context usage.
+- [`lite-tools`](lite-tools/SKILL.md) for compact Maven, npm/Node, and Go test output.
+
+## Specialized development skills
+
 - [`lightweight-monitoring`](lightweight-monitoring/SKILL.md) (experimental) for minimal application monitoring, reusing framework facilities and integrating StatLite when appropriate.
 - [`coilbase-development`](coilbase-development/SKILL.md) (experimental) for building and extending Java applications with CoilBase and Jdbi.
 - [`coilbase-spring-migration`](coilbase-spring-migration/SKILL.md) (experimental) for direct Spring Boot JDBC migrations and migrations of remaining Spring Boot infrastructure.
 - [`coilbase-jpa-migration`](coilbase-jpa-migration/SKILL.md) (experimental) for migrating JPA and Hibernate persistence to CoilBase/Jdbi or explicitly retaining Hibernate.
 
-Install the two utility skills globally with the Skills CLI:
+## Installation
+
+Install the two general-purpose skills globally with the Skills CLI.
 
 ```bash
 npx skills add ejboy/agent-scripts --global --skill repolink --skill lite-tools
@@ -67,3 +72,6 @@ commands only and does not invoke the Skills CLI.
 > `--global` command above targets it when Claude Code is auto-detected. If it
 > is not detected, add `--agent claude-code` to target it explicitly. Restart
 > Claude Code only if `~/.claude/skills/` is created during an active session.
+
+Related: [AI Badger handoff skills](https://github.com/PVRLabs/aibadger/tree/main/skills)
+provide `handoff` for continuing sessions in Badger and `badger-review` for independent reviews.

@@ -14,6 +14,11 @@ already identified by the project. Prefer targeted lookups:
 - `repolink command NAME` for a known helper
 - `repolink commands` only when the needed registered command is unknown
 
+Built-in commands are `repolink`, `mvn-lite`, `npm-lite`, and `go-lite`.
+Use `repolink command mvn-lite` to check whether `mvn-lite` is available.
+Use `repolink commands --check` for a full check including user registrations.
+Optional utilities can be on `PATH` without being registered.
+
 If `repolink` is available, use it instead of a broad filesystem search. If it
 is unavailable, use the current workspace or ask the user for the repository
 location. Do not download or install Agent Scripts automatically.
