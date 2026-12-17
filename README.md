@@ -1,6 +1,6 @@
 # agent-scripts
 
-[![Version](https://img.shields.io/badge/version-0.3.0-blue)](https://github.com/ejboy/agent-scripts/tree/v0.3.0)
+[![Version](https://img.shields.io/badge/version-0.4.0-blue)](https://github.com/ejboy/agent-scripts/tree/v0.4.0)
 [![skills.sh](https://skills.sh/b/ejboy/agent-scripts)](https://skills.sh/ejboy/agent-scripts)
 
 Local-first tools for coding agents. Find related repositories by name with [RepoLink](#repolink), keep build and test output compact with [Lite tools](#lite-tools), and share workflows through [Agent Skills](#agent-skills).

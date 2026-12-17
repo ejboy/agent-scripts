@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 
-# slopstop 0.3.0
+# slopstop 0.4.0
 # Concise, conservative reports of forgotten local developer workloads.
 # https://github.com/ejboy/agent-scripts
 
 set -euo pipefail
 
-readonly AGENT_SCRIPTS_VERSION="0.3.0"
+readonly AGENT_SCRIPTS_VERSION="0.4.0"
 readonly MIN_OLD_AGE_SECONDS=$((8 * 60 * 60))
 readonly HIGH_CPU_AGE_SECONDS=$((60 * 60))
 readonly REVIEW_CPU_PERCENT=5
