@@ -7,3 +7,7 @@ The root `VERSION` is the canonical release version. Public scripts embed that v
 ```
 
 The maintainer command updates files and shows the resulting diff; it does not commit or tag the release.
+
+## Publishing a release
+
+For each release, date the changelog entry, prepare release notes, and run the release validation before committing. Push the release commit, then create a GitHub release for its version tag using the full commit ID and the changelog notes. Verify the published release and tag.

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.4.0
+## 0.4.0 - 2026-12-17
 
 - Refocused the project on RepoLink, Lite tools, and reusable Agent Skills, with clearer documentation and skill organization.
 - Recommended the installer’s core command links in `~/.local/bin`, with the full scripts directory available optionally.
