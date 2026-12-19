@@ -503,12 +503,11 @@ output="$(run_scan)"
 [[ "$output" == *'pid 513'* && "$output" == *'old high-CPU process'* ]] || fail_test 'unrelated crashpad process was hidden by browser exclusion'
 
 printf '%s\n' \
-  'developer  501  1  10:00:00  6.0  100000 /opt/opencode opencode --a' \
-  'developer  502  1  10:00:00 40.0  100000 /opt/opencode opencode --b' \
-  'developer  503  1  10:00:00 12.0  100000 /opt/opencode opencode --c' >"$FAKE_PS_OUTPUT"
+  'developer  501  1  10:00:00  0.0  120000 /opt/opencode opencode --a' \
+  'developer  502  1  10:00:00 120.5 100000 /opt/opencode opencode --b' \
+  'developer  503  1  10:00:00 20    100000 /opt/opencode opencode --c' >"$FAKE_PS_OUTPUT"
 output="$(run_scan)"
-pos_hi="${output%%pid 502*}"; pos_mid="${output%%pid 503*}"; pos_lo="${output%%pid 501*}"
-((${#pos_hi} < ${#pos_mid} && ${#pos_mid} < ${#pos_lo})) || fail_test 'review rows were not sorted by CPU descending'
+[[ "$output" == *'pid 502 · 10h · 120.5%'*'pid 503 · 10h · 20%'*'pid 501 · 10h · 0.0%'* ]] || fail_test 'review CPU formatting or order changed'
 
 printf '%s\n' \
   'developer  520  1  10:00:00  8.0  100000 /opt/opencode opencode --serve' \

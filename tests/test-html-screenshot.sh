@@ -7,6 +7,7 @@ cleanup() {
 	rm -rf -- "$test_root"
 }
 trap cleanup EXIT
+test_root="$(cd -- "$test_root" && pwd)"
 
 bin_dir="$test_root/bin"
 fake_chrome="$bin_dir/chromium"
@@ -47,8 +48,10 @@ output="$(run_renderer --help)"
 
 html="$test_root/example page.html"
 printf '%s\n' '<!doctype html><title>example</title>' >"$html"
-output="$(run_renderer --width 800 --height 600 --wait 25 --scale 2 --no-sandbox "$html")"
-expected_output="$PWD/example page.png"
+render_dir="$test_root/render"
+mkdir -- "$render_dir"
+output="$(cd -- "$render_dir" && run_renderer --width 800 --height 600 --wait 25 --scale 2 --no-sandbox "$html")"
+expected_output="$render_dir/example page.png"
 [[ "$output" == "Screenshot: $expected_output" ]] || fail_test 'local-file output path was unexpected'
 [[ -s "$expected_output" ]] || fail_test 'local-file screenshot was not written'
 grep -Fxq -- '--window-size=800,600' "$calls" || fail_test 'width and height were not passed to Chrome'
@@ -60,7 +63,6 @@ grep -Fxq "$expected_url" "$calls" || fail_test 'local HTML was not selected as 
 grep -Fxq -- '--allow-file-access-from-files' "$calls" || fail_test 'local HTML did not allow Chrome file access'
 verbose_output="$(run_renderer --verbose --output "$test_root/verbose.png" "$html" 2>&1)"
 [[ "$verbose_output" == *'fake non-actionable Chrome diagnostic'* && "$verbose_output" == *'Screenshot:'* ]] || fail_test 'verbose mode omitted Chrome diagnostics or success output'
-rm -f -- "$expected_output"
 output_file="$test_root/output.png"
 special_html="$test_root/special #%?.html"
 printf '%s\n' '<!doctype html><title>special</title>' >"$special_html"
@@ -94,6 +96,22 @@ status=$?
 set -e
 [[ "$status" -eq 1 ]] || fail_test 'missing Chrome succeeded'
 [[ "$output" == *'Chrome or Chromium executable not found'* ]] || fail_test 'missing Chrome error was unclear'
+
+mkdir "$test_root/directory.png"
+printf '%s\n' original >"$test_root/directory.png/sentinel"
+ln -s "$test_root/directory.png" "$test_root/link.png"
+for destination in "$test_root/directory.png" "$test_root/link.png"; do
+	: >"$calls"
+	if output="$(TMPDIR="$test_root" run_renderer --output "$destination" "$html" 2>&1)"; then
+		fail_test 'directory destination accepted'
+	fi
+	[[ "$output" == *'screenshot output is a directory'* ]] || fail_test 'directory error missing'
+	[[ ! -s "$calls" ]] || fail_test 'Chrome ran for a directory destination'
+	[[ -L "$test_root/link.png" && "$(<"$test_root/directory.png/sentinel")" == original ]] || fail_test 'directory or link changed'
+	if compgen -G "$test_root/html-screenshot-output.*" >/dev/null; then
+		fail_test 'directory backup left behind'
+	fi
+done
 
 printf '%s\n' stale >"$output_file"
 set +e

@@ -71,6 +71,22 @@ check_failure go yes count
 sed '1,3d; /^$/,$d' output >excerpt
 cmp expected excerpt || fail_test 'incorrect Go head or tail window'
 
+{
+	printf 'line %s\n' {1..4}
+	printf '\033[31mFAIL\033[0m package\n'
+	printf 'line %s\n' {6..40}
+	printf '%s\n' 'panic: later marker'
+	printf 'line %s\n' {42..100}
+} >input
+check_failure go yes count
+{
+	sed -n '3,13p' input
+	printf '%s\n' '[... diagnostics omitted ...]'
+	tail -n 24 input
+} >expected
+sed '1,3d; /^$/,$d' output >excerpt
+cmp expected excerpt || fail_test 'colored first Go failure context changed'
+
 printf 'line %s\n' {1..94} >input
 printf '%s\n' '--- FAIL: TestLate' >>input
 printf 'line %s\n' {96..100} >>input

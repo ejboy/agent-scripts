@@ -91,20 +91,18 @@ extract_failure_context() {
 			}
 		}
 		function is_marker(line) {
+			gsub(sprintf("%c", 27) "\\[[0-9;?]*[ -/]*[@-~]", "", line)
 			return line ~ /--- FAIL:/ ||
 				line ~ /(^|[[:space:]])FAIL([:[:space:]]|$)/ ||
 				line ~ /panic:/ ||
 				line ~ /(^|[[:space:]])[^[:space:]]*\.go:[0-9]+(:[0-9]+)?:/
 		}
 		{
-			normalized = $0
-			gsub(sprintf("%c", 27) "\\[[0-9;?]*[ -/]*[@-~]", "", normalized)
 			if (head_count < 24) {
 				head_lines[++head_count] = $0
 				head_numbers[head_count] = NR
 			}
-			marker = is_marker(normalized)
-			if (!first_found && marker) {
+			if (!first_found && is_marker($0)) {
 				if (previous_two_number > 0) {
 					add_selected(previous_two_number, previous_two)
 				}

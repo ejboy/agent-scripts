@@ -139,6 +139,7 @@ output_dir="$(dirname -- "$output")"
 mkdir -p -- "$output_dir" || fail "could not create output directory: $output_dir"
 output_dir="$(cd -- "$output_dir" && pwd)" || fail "could not resolve output directory: $output_dir"
 output="$output_dir/$(basename -- "$output")"
+[[ ! -d "$output" ]] || fail "screenshot output is a directory: $output"
 
 stderr_file="$(mktemp "${TMPDIR:-/tmp}/html-screenshot.XXXXXX")" || fail 'could not create temporary Chrome log'
 backup_file=''

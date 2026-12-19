@@ -181,7 +181,6 @@ format_memory() {
 		printf '%d KB' "$kb"
 	fi
 }
-format_cpu() { [[ "$1" == "—" ]] && printf '—' || printf '%s%%' "$1"; }
 
 # Detached debug browsers only (main binary + headless/remote-debugging).
 is_detached_browser() {
@@ -368,7 +367,7 @@ is_excluded_review_pid() {
 collect_reviews() {
 	local snapshot="$1" user pid ppid tty elapsed cpu rss weekday month day clock year command_line age name
 	local value days hours minutes seconds first reason cpu_int launch_label agent
-	local formatted_age formatted_cpu formatted_memory
+	local formatted_age formatted_memory
 	: >"$tmp_dir/reviews"
 	while read -r user pid ppid tty elapsed cpu rss weekday month day clock year command_line; do
 		[[ -n "${pid:-}" && "$pid" != "PID" ]] || continue
@@ -444,12 +443,11 @@ collect_reviews() {
 	done <"$snapshot"
 	while IFS=$'\t' read -r pid name age cpu rss detail tty agent kill_hint; do
 		formatted_age="$(format_age "$age")"
-		formatted_cpu="$(format_cpu "$cpu")"
 		formatted_memory="$(format_memory "$rss")"
 		review_pid+=("$pid")
 		review_name+=("$name")
 		review_age+=("$formatted_age")
-		review_cpu+=("$formatted_cpu")
+		review_cpu+=("${cpu}%")
 		review_memory+=("$formatted_memory")
 		review_details+=("$detail")
 		review_tty+=("$tty")
