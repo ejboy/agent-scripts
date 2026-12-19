@@ -22,6 +22,7 @@ readonly -a PROCESS_COLUMNS=(-o user= -o pid= -o ppid= -o tty= -o etime= -o '%cp
 
 mode="scan"
 filter_pattern=""
+selected_pid=""
 tmp_dir=""
 terminal_query_pid=""
 current_user=""
@@ -42,18 +43,21 @@ usage() {
 	printf '%s\n' \
 		"SlopStop $AGENT_SCRIPTS_VERSION" \
 		"Usage: slopstop [--filter <pattern>] [--stop|--stop-safe]" \
+		"       slopstop --stop <pid>" \
 		"       slopstop --help" \
 		"  (default)   Scan and report only; never changes machine state." \
 		"  --filter    Match displayed workload names with a case-sensitive Bash glob." \
-		"  --stop      Confirm once to stop safe candidates and explicitly filtered review candidates." \
+		"  --stop [pid] Confirm stopping selected candidates; a PID selects one review candidate." \
 		"  --stop-safe Stop matching verified safe candidates without prompting." \
 		"  --help      Show this help." \
-		"To stop review candidates, select them with --filter and confirm with --stop." \
+		"Without --filter or a PID, --stop selects verified safe workloads only." \
+		"Select review candidates with --filter or by PID; --stop asks for confirmation." \
 		"" \
 		"Examples" \
 		"  slopstop --filter 'Chrome*'" \
 		"  slopstop --filter 'Chrome*' --stop" \
-		"  slopstop --filter Gradle --stop-safe"
+		"  slopstop --filter Gradle --stop-safe" \
+		"  slopstop --stop 34503"
 }
 fail() { printf 'Error: %s\n' "$1" >&2; exit 1; }
 cleanup() {
@@ -102,6 +106,12 @@ while (($# > 0)); do
 		--stop)
 			[[ "$mode" != safe ]] || fail "--stop and --stop-safe cannot be combined"
 			mode="prompt"
+			if (($# > 1)) && [[ "$2" != --* && "$2" != -h ]]; then
+				[[ "$2" =~ ^[1-9][0-9]*$ ]] || fail "--stop PID must be a positive integer"
+				[[ -z "$selected_pid" ]] || fail "--stop accepts only one PID"
+				selected_pid="$2"
+				shift
+			fi
 			;;
 		--stop-safe)
 			[[ "$mode" != prompt ]] || fail "--stop and --stop-safe cannot be combined"
@@ -117,6 +127,7 @@ while (($# > 0)); do
 	esac
 	shift
 done
+[[ -z "$selected_pid" || -z "$filter_pattern" ]] || fail "--stop PID cannot be combined with --filter"
 shopt -u nocasematch
 
 [[ "$(uname -s)" == "Darwin" ]] ||
@@ -361,6 +372,7 @@ collect_reviews() {
 	: >"$tmp_dir/reviews"
 	while read -r user pid ppid tty elapsed cpu rss weekday month day clock year command_line; do
 		[[ -n "${pid:-}" && "$pid" != "PID" ]] || continue
+		[[ -z "$selected_pid" || "$pid" == "$selected_pid" ]] || continue
 		[[ "$user" == "$current_user" ]] || continue
 		[[ "$pid" =~ ^[0-9]+$ && "$rss" =~ ^[0-9]+$ ]] || continue
 		[[ "$cpu" =~ ^[0-9]+([.][0-9]+)?$ ]] || continue
@@ -446,6 +458,7 @@ collect_reviews() {
 	done < <(LC_ALL=C "$sort_command" -t $'\t' -k4,4nr "$tmp_dir/reviews")
 }
 add_safe() {
+	[[ -z "$selected_pid" ]] || return 0
 	matches_filter "$1" || return 0
 	safe_name+=("$1"); safe_age+=("$2"); safe_cpu+=("$3"); safe_memory+=("$4"); safe_details+=("$5"); safe_id+=("$6")
 }
@@ -922,14 +935,28 @@ stop_review_candidates() {
 }
 
 stop_selected_candidates() {
-	local safe_count="${#safe_name[@]}" review_count=0 answer status=0
-	if [[ "$mode" == prompt && -n "$filter_pattern" ]]; then
+	local safe_count="${#safe_name[@]}" review_count=0 answer status=0 label managed=0
+	if [[ "$mode" == prompt && ( -n "$filter_pattern" || -n "$selected_pid" ) ]]; then
 		review_count="${#review_pid[@]}"
 	fi
 	((safe_count + review_count > 0)) || return 0
 	if [[ "$mode" == prompt ]]; then
-		if [[ -n "$filter_pattern" ]]; then
-			printf 'Stop %d selected safe and %d selected review candidates? [y/N] ' "$safe_count" "$review_count" >&2
+		if [[ -n "$selected_pid" ]]; then
+			label="${review_kill[0]}"
+			if [[ -n "$label" && "$label" != unrecognized ]]; then
+				printf 'Stop %s (pid %s) and its launchctl job %s? [y/N] ' "${review_name[0]}" "${review_pid[0]}" "$label" >&2
+			else
+				printf 'Stop %s (pid %s)? [y/N] ' "${review_name[0]}" "${review_pid[0]}" >&2
+			fi
+		elif [[ -n "$filter_pattern" ]]; then
+			for label in "${review_kill[@]}"; do
+				if [[ -n "$label" && "$label" != unrecognized ]]; then managed=1; break; fi
+			done
+			if ((managed)); then
+				printf 'Stop %d selected safe and %d selected review candidates, including associated launchctl jobs? [y/N] ' "$safe_count" "$review_count" >&2
+			else
+				printf 'Stop %d selected safe and %d selected review candidates? [y/N] ' "$safe_count" "$review_count" >&2
+			fi
 		else
 			printf 'Stop all %d safe candidates? [y/N] ' "$safe_count" >&2
 		fi
@@ -942,7 +969,9 @@ stop_selected_candidates() {
 }
 
 excluded_review_pids=" "
-detect_colima
+if [[ -z "$selected_pid" ]]; then
+	detect_colima
+fi
 detect_gradle
 detect_mvnd
 print_safe_section

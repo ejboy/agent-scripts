@@ -16,16 +16,21 @@ it against filenames. SlopStop applies its usual eligibility rules first.
 slopstop --filter 'Chrome*'
 slopstop --filter 'Chrome*' --stop
 slopstop --filter Gradle --stop-safe
+slopstop --stop 34503
 ```
 
-To stop review candidates, use `--filter <pattern> --stop`. SlopStop shows the
-matching safe and review candidates and asks for one confirmation. It rechecks
-each review process's owner, PID, start time, and command line, then
-uses SIGTERM for ordinary processes. For a recognized launch-browser job, it
+To stop review candidates, select them with `--filter <pattern> --stop` or
+`--stop <pid>` and confirm. SlopStop shows the selected candidates and asks for
+one confirmation. It rechecks each review process's owner, PID, start time, and
+command line, then uses SIGTERM for ordinary processes. For a recognized launch-browser job, it
 rechecks the launchctl association and removes the job once. SlopStop skips
-browsers managed by other launchctl jobs. If you omit the filter, `--stop`
+browsers managed by other launchctl jobs. Without `--filter` or a PID, `--stop`
 offers to stop verified safe workloads only. Choose either `--stop` or
 `--stop-safe` per invocation.
+
+Use `--stop <pid>` to select one review candidate by PID. It cannot be
+combined with `--filter` or `--stop-safe`. The same confirmation and identity
+checks apply; a PID that is not an eligible review candidate is not stopped.
 
 Reports include PIDs for review candidates. The stop suggestion preserves the
 active filter when supplied.
@@ -47,7 +52,7 @@ Kotlin daemons stay **Needs review** unless covered by Gradle status.
 
 ## Needs review
 
-Review candidates require an explicit filter and confirmation to stop through SlopStop.
+Review candidates require explicit selection by `--filter` or `--stop <pid>` and confirmation to stop through SlopStop.
 
 - **`python -m http.server`** — matches Python running the `http.server` module; age ≥8h only (no CPU/RSS gate). Detail includes the port (default 8000). Never safe-to-stop.
 - **Lima host agents** — `limactl hostagent` processes use the same review thresholds as Docker Desktop and OrbStack. Inspect instances with `limactl list`; never auto-stopped.

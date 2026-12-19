@@ -682,7 +682,7 @@ set -e
 help_output="$(run_scan --help)"
 [[ "$help_output" == *'Usage: slopstop'* ]] || fail_test 'help failed'
 [[ "$help_output" == *'--stop'* && "$help_output" == *'--stop-safe'* ]] || fail_test 'help missing stop modes'
-[[ "$help_output" == *'select them with --filter and confirm with --stop'* && "$help_output" != *'--pids'* ]] || fail_test 'help missing filtered stop guidance or includes the removed option'
+[[ "$help_output" == *'Select review candidates with --filter or by PID; --stop asks for confirmation.'* && "$help_output" != *'--pids'* ]] || fail_test 'help missing review selection guidance or includes the removed option'
 scan_with_safe="$(run_scan)"
 [[ "$scan_with_safe" == *'Colima'* ]] || fail_test 'expected a safe Colima row for footer check'
 [[ "$scan_with_safe" != *'Run `slopstop --stop`'* ]] || fail_test 'scan still prints long stop how-to footer'
@@ -771,9 +771,58 @@ case "$1" in
     ;;
   remove) printf "remove %s\n" "$2" >>"$FAKE_STOP_CALLS"; [[ -z "${FAKE_REMOVE_FAILURE:-}" ]] ;;
 esac'
+for args in '--stop abc' '--stop 0' '--stop -1' '--stop 1.2'; do
+	if output="$(run_scan $args 2>&1)"; then fail_test "invalid PID accepted: $args"; fi
+	[[ "$output" == *'--stop PID must be a positive integer'* ]] || fail_test "invalid PID error missing: $args"
+done
+for args in '--stop 712 --filter Chrome' '--filter Chrome --stop 712'; do
+	if output="$(run_scan $args 2>&1)"; then fail_test "PID and filter accepted: $args"; fi
+	[[ "$output" == *'--stop PID cannot be combined with --filter'* ]] || fail_test 'PID and filter error missing'
+done
+for args in '--stop 712 --stop-safe' '--stop-safe --stop 712'; do
+	if output="$(run_scan $args 2>&1)"; then fail_test "conflicting PID stop modes accepted: $args"; fi
+	[[ "$output" == *'--stop and --stop-safe cannot be combined'* ]] || fail_test 'conflicting PID stop error missing'
+done
+if run_scan --pid 712 --stop >/dev/null 2>&1; then fail_test 'removed --pid option accepted'; fi
+printf '%s\n' \
+  'developer 801 1 10:00:00 0.0 2000000 /usr/bin/java org.gradle.launcher.daemon.bootstrap.GradleDaemon' \
+  'developer 802 1 10:00:00 0.0 2000000 /usr/bin/java org.mvndaemon.mvnd.daemon.Server' >"$test_root/daemon-ps"
+printf '%s\n' 'PID STATUS INFO' '801 IDLE 8.5' >"$test_root/daemon-gradle-status"
+printf '%s\n' 'PID Uptime Status' '802 2h Idle' >"$test_root/daemon-mvnd-status"
+printf '%s\n' 'No daemons are running.' >"$test_root/daemon-empty-status"
+: >"$FAKE_STOP_CALLS"; : >"$FAKE_GRADLE_CALLS"; : >"$FAKE_MVND_CALLS"
+for daemon_pid in 801 802; do
+	output="$(FAKE_PS_OUTPUT="$test_root/daemon-ps" FAKE_GRADLE_STATUS="$test_root/daemon-empty-status" FAKE_MVND_STATUS="$test_root/daemon-empty-status" BASH_ENV="$test_root/mock-kill" run_scan --stop "$daemon_pid" <<<n 2>&1)" || fail_test 'eligible daemon control failed'
+	[[ "$output" == *"pid $daemon_pid"* ]] || fail_test 'daemon fixture was not eligible without an exclusion'
+	output="$(FAKE_PS_OUTPUT="$test_root/daemon-ps" FAKE_GRADLE_STATUS="$test_root/daemon-gradle-status" FAKE_MVND_STATUS="$test_root/daemon-mvnd-status" BASH_ENV="$test_root/mock-kill" run_scan --stop "$daemon_pid" <<<y 2>&1)" || fail_test 'excluded daemon PID scan failed'
+	[[ "$output" == *$'Needs review\n(none)'* && "$output" != *'candidates?'* && ! -s "$FAKE_STOP_CALLS" && ! -s "$FAKE_GRADLE_CALLS" && ! -s "$FAKE_MVND_CALLS" ]] || fail_test 'PID mode selected or stopped an excluded daemon'
+done
+
+: >"$FAKE_STOP_CALLS"
+output="$(BASH_ENV="$test_root/mock-kill" run_scan --stop 712 <<<n 2>&1)" || fail_test 'declining PID stop failed'
+[[ "$output" == *'pid 712'* && "$output" != *'pid 710'* && "$output" == *'Stop Chrome DevTools MCP (pid 712)? [y/N]'* && ! -s "$FAKE_STOP_CALLS" ]] || fail_test 'PID selection or confirmation failed'
+output="$(BASH_ENV="$test_root/mock-kill" run_scan --stop 712 <<<y 2>&1)" || fail_test 'confirmed PID stop failed'
+[[ "$(cat "$FAKE_STOP_CALLS")" == 'kill -TERM 712' ]] || fail_test 'PID stop selected the wrong process'
+: >"$FAKE_STOP_CALLS"
+output="$(FAKE_PS_RECHECK_START=12:01:00 BASH_ENV="$test_root/mock-kill" run_scan --stop 712 <<<y 2>&1)" || fail_test 'PID identity check failed'
+[[ "$output" == *'pid 712: process identity changed'* && ! -s "$FAKE_STOP_CALLS" ]] || fail_test 'PID stop ignored changed identity'
+output="$(BASH_ENV="$test_root/mock-kill" run_scan --stop 999999 <<<y 2>&1)" || fail_test 'missing PID failed'
+[[ "$output" == *'(none)'* && ! -s "$FAKE_STOP_CALLS" ]] || fail_test 'missing PID stopped a process'
+output="$(BASH_ENV="$test_root/mock-kill" run_scan --stop 715 <<<y 2>&1)" || fail_test 'ineligible PID failed'
+[[ "$output" == *$'Needs review\n(none)'* && "$output" != *'? [y/N]'* && ! -s "$FAKE_STOP_CALLS" ]] || fail_test 'ineligible PID stopped a process'
+output="$(BASH_ENV="$test_root/mock-kill" run_scan --stop 710 <<<n 2>&1)" || fail_test 'declining PID browser stop failed'
+[[ "$output" == *'Stop Chrome (pid 710) and its launchctl job xyz.pvrlabs.browser.test? [y/N]'* && ! -s "$FAKE_STOP_CALLS" ]] || fail_test 'PID browser confirmation omitted the launchctl job or stopped it after declining'
+output="$(BASH_ENV="$test_root/mock-kill" run_scan --stop 710 <<<y 2>&1)" || fail_test 'PID browser stop failed'
+[[ "$(cat "$FAKE_STOP_CALLS")" == 'remove xyz.pvrlabs.browser.test' && "$output" == *'and its launchctl job xyz.pvrlabs.browser.test?'* ]] || fail_test 'PID browser did not use launchctl removal'
+: >"$FAKE_STOP_CALLS"
+printf '%s\n' 'PID Status Label' '700 0 xyz.pvrlabs.browser.changed' >"$test_root/pid-launchctl-recheck"
+output="$(FAKE_LAUNCHCTL_RECHECK="$test_root/pid-launchctl-recheck" BASH_ENV="$test_root/mock-kill" run_scan --stop 710 <<<y 2>&1)" || fail_test 'PID browser association check failed'
+[[ "$output" == *'pid 710: launchctl association changed'* && ! -s "$FAKE_STOP_CALLS" ]] || fail_test 'PID browser ignored changed launchctl association'
+
+
 : >"$FAKE_STOP_CALLS"
 output="$(BASH_ENV="$test_root/mock-kill" run_scan --filter 'Chrome*' --stop <<<n 2>&1)" || fail_test 'declining filtered stop failed'
-[[ "$output" == *'pid 712'*'3 selected review candidates?'* && ! -s "$FAKE_STOP_CALLS" ]] || fail_test 'declined stop did not show candidates or still stopped them'
+[[ "$output" == *'pid 712'*'3 selected review candidates, including associated launchctl jobs?'* && ! -s "$FAKE_STOP_CALLS" ]] || fail_test 'declined stop did not show candidates or launchctl impact, or still stopped them'
 output="$(BASH_ENV="$test_root/mock-kill" run_scan --filter 'Chrome*' --stop <<<y 2>&1)" || fail_test 'confirmed filtered stop failed'
 [[ "$(cat "$FAKE_STOP_CALLS")" == $'remove xyz.pvrlabs.browser.test\nkill -TERM 712' && "$output" != *'Stop: slopstop'* ]] || fail_test 'filtered stop did not deduplicate launchctl removal or send SIGTERM'
 
