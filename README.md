@@ -25,7 +25,7 @@ The installer leaves shell files unchanged. See the [installation guide](docs/in
 
 ## RepoLink
 
-Use stable repository names in `AGENTS.md`, documentation, and conversations so each developer can keep checkouts wherever they like. For example, register a local checkout once with `repolink add ~/src/coilbase`. A shared instruction might read as follows.
+Use stable repository names in `AGENTS.md`, documentation, and conversations so each developer can keep checkouts wherever they like. For example, register a local [CoilBase](https://github.com/PVRLabs/coilbase) checkout once with `repolink add ~/src/coilbase`. A shared instruction might read as follows.
 
 > Before changing the persistence layer, check how the examples in `coilbase` handle transactions.
 
@@ -57,7 +57,7 @@ The **general-purpose skills** teach agents to find local repositories and comma
 npx skills add ejboy/agent-scripts --global --skill repolink --skill lite-tools
 ```
 
-The [specialized development skills](skills/README.md) are **experimental**. They cover CoilBase and Jdbi development (`coilbase-development`), Spring Boot and persistence migrations (`coilbase-spring-migration`, `coilbase-jpa-migration`), and framework-native monitoring (`lightweight-monitoring`).
+The [specialized development skills](skills/README.md) are **experimental**. They cover [CoilBase](https://github.com/PVRLabs/coilbase) and Jdbi development ([`coilbase-development`](skills/coilbase-development/SKILL.md)), Spring Boot and JPA migrations ([`coilbase-spring-migration`](skills/coilbase-spring-migration/SKILL.md), [`coilbase-jpa-migration`](skills/coilbase-jpa-migration/SKILL.md)), and framework-native monitoring ([`lightweight-monitoring`](skills/lightweight-monitoring/SKILL.md)).
 
 ## Additional utilities
 
