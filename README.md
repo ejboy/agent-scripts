@@ -25,17 +25,17 @@ The installer leaves shell files unchanged. See the [installation guide](docs/in
 
 ## RepoLink
 
-Use stable repository names in `AGENTS.md`, documentation, and conversations so each developer can keep checkouts wherever they like. For example, register a local [CoilBase](https://github.com/PVRLabs/coilbase) checkout once with `repolink add ~/src/coilbase`. A shared instruction might read as follows.
-
-> Before changing the persistence layer, check how the examples in `coilbase` handle transactions.
-
-The agent can resolve the local path directly from the registry without searching the filesystem.
+RepoLink helps coding agents find related checkouts and check for local tools by name. Register a checkout once on each machine, then refer to it by the same name in shared `AGENTS.md` instructions or conversations with coding agents, regardless of where developers keep their code.
 
 ```bash
+repolink add ~/src/coilbase
 repolink get coilbase
+repolink command mvn-lite
 ```
 
-RepoLink also discovers registered local commands. Use `repolink command mvn-lite` to check whether the Maven wrapper is available. See [targeted discovery](docs/choosing-tools.md#targeted-repository-discovery) for registry details.
+With the RepoLink skill installed, you can simply tell your coding agent, “RepoLink coilbase. Check how it handles transactions.”
+
+See the **[RepoLink guide](docs/repolink.md)** for agent workflows, command checks, and custom registry entries.
 
 ## Lite tools
 

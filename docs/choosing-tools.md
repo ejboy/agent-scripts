@@ -6,10 +6,10 @@ RepoLink resolves local repositories by stable names. The Lite tools compact rou
 
 | Tier | Tool | Use it when | Use something else when |
 | --- | --- | --- | --- |
-| **Core** | `repolink` (RepoLink) | Resolving a known machine-local repository or discovering an unknown local repository or helper | The project already provides a correct, stable path or command directly |
-| **Core** | `mvn-lite` | Running routine Maven builds, tests, packaging, installation, or verification | Running reporting or inspection goals, or when ordinary live Maven output is required; use `mvn-lite --full` |
-| **Core** | `npm-lite` | Running `npm run verify`, `npm run test:unit`, or direct `node --test` | Running any other npm or Node workflow; unsupported commands pass through unchanged |
-| **Core** | `go-lite` | Running routine `go test` commands while keeping successful output compact | Running non-test Go commands, or when ordinary live test output is required; use `go-lite --full` |
+| **Core** | [`repolink`](repolink.md) (RepoLink) | Resolving a known machine-local repository or discovering an unknown local repository or helper | The project already provides a correct, stable path or command directly |
+| **Core** | [`mvn-lite`](mvn-lite.md) | Running routine Maven builds, tests, packaging, installation, or verification | Running reporting or inspection goals, or when ordinary live Maven output is required; use `mvn-lite --full` |
+| **Core** | [`npm-lite`](npm-lite.md) | Running `npm run verify`, `npm run test:unit`, or direct `node --test` | Running any other npm or Node workflow; unsupported commands pass through unchanged |
+| **Core** | [`go-lite`](go-lite.md) | Running routine `go test` commands while keeping successful output compact | Running non-test Go commands, or when ordinary live test output is required; use `go-lite --full` |
 | **Legacy** | `html-screenshot` | Rendering a local file or URL to a PNG in one command | A persistent interactive browser session is required |
 | **Legacy** | `launch-browser` | Starting and managing a reusable Chrome DevTools session | Only a single screenshot is required |
 | **Specialized (maintenance mode)** | `vscode-test` | Testing a VS Code extension through repeatable launch, inspection, activation, and screenshot operations | Arbitrary DevTools evaluation or cross-platform editor automation is required |
@@ -46,28 +46,11 @@ The measurements do not demonstrate faster execution. Run order, caches, JVM sta
 
 ## Targeted repository discovery
 
-Required project commands belong directly in that project's `AGENTS.md`. When another local repository is required, prefer a stable alias and resolve it directly:
-
-```bash
-repolink add ~/src/aibadger
-repolink get aibadger
-```
-
-Register the checkout once with `add`. Use `repolink show aibadger` for details or `repolink` for an overview. Use `repolink list` only when the required repository is unknown. Likewise, check a known optional helper directly:
-
-```bash
-repolink command mvn-lite
-```
-
-Use `repolink commands` only when the needed capability is unknown. `repolink command NAME` checks the named command, while `repolink commands --check` checks every registered command and exits nonzero if any command is unavailable.
-
-The built-ins are `repolink`, `mvn-lite`, `npm-lite`, and `go-lite`. On a clean default installation with `~/.local/bin` on `PATH`, `repolink commands --check` succeeds. It also checks user registrations, so an unavailable custom command still causes a nonzero exit.
-
-Adding the [optional utilities](installation.md#optional-additional-utilities) to `PATH` makes them runnable without registering them in RepoLink. Existing user registrations for these utilities still work. The `repo-map` compatibility command is also excluded from built-in discovery.
+Put required project commands directly in the project's `AGENTS.md`. For a known checkout, use `repolink get NAME`. For a known registered helper, use `repolink command NAME`. Save `repolink list` and `repolink commands` for cases where you need to discover the name.
 
 The experiments found that targeted `repolink get NAME` guidance matched a supplied static path: both approaches used two shell commands, inspected one repository, and exposed no unrelated repository metadata. Generic discovery was less efficient because it required more commands and exposed the full registry. RepoLink therefore provides portability and discovery rather than an inherent output reduction.
 
-The user-editable registry remains at `~/.agent-scripts/repo-map` for compatibility and stores additional repositories, descriptions, notes, and command metadata. Its records use `repo|name|path|description|notes` and `command|name|command|description` lines. It does not scan repositories, infer build systems, manage dependencies, or run project tasks. The deprecated `repo-map` command forwards to `repolink`.
+See the [RepoLink guide](repolink.md) for registration, availability checks, and portable project instructions.
 
 ## Browser workflows
 
