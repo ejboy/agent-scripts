@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 
-# repolink 0.4.0
+# repolink 0.4.1
 # Maintain a local registry of repositories and agent-usable commands.
 # https://github.com/ejboy/agent-scripts
 
 set -euo pipefail
 
-readonly AGENT_SCRIPTS_VERSION="0.4.0"
+readonly AGENT_SCRIPTS_VERSION="0.4.1"
 
 readonly REGISTRY_DIR="${HOME}/.agent-scripts"
 readonly REGISTRY="${REGISTRY_DIR}/repo-map"

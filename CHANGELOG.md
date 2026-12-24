@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 0.4.1 - 2026-12-24
+
+### Fixed
+
+- `npm-lite` keeps workspace script headings near selected failures and the final log excerpt when it can identify them. Direct Node tests skip npm heading detection.
+- `mvn-lite` lists failed reactor modules, keeps identical goal failures from different projects separate, and reserves space for compiler, test, dependency, and POM errors.
+- `html-screenshot` rejects directory paths as screenshot destinations before starting Chrome.
+
+### Added
+
+- `slopstop --stop <pid>` selects one eligible review candidate and asks for confirmation before stopping it.
+
 ## 0.4.0 - 2026-12-17
 
 - Refocused the project on RepoLink, Lite tools, and reusable Agent Skills, with clearer documentation and skill organization.

@@ -143,7 +143,7 @@ Shared projects that need a reproducible version can commit a pinned copy of `mv
 
 ```bash
 curl -fsSL \
-  https://raw.githubusercontent.com/ejboy/agent-scripts/v0.4.0/scripts/mvn-lite \
+  https://raw.githubusercontent.com/ejboy/agent-scripts/v0.4.1/scripts/mvn-lite \
   -o mvn-lite
 chmod +x mvn-lite
 ./mvn-lite test
