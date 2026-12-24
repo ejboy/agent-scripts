@@ -92,6 +92,10 @@ node_log_file="$(sed -n 's/^Log: //p' <<<"$output")"
 [[ -f "$node_log_file" ]] || fail_test "direct Node failure log was not retained"
 [[ "$output" == *$'\nRe-run with --full for complete live output.' ]] || fail_test "Node failure rerun guidance missing"
 
+status=0
+output="$(FAKE_NODE_MODE=banner-failure run_node_lite node --test 2>&1)" || status=$?
+[[ "$status" -eq 13 && "$output" == *"FAIL dashboard"* && "$output" != *"demo@1.0.0"* ]] || fail_test "Node diagnostics were treated as npm headings"
+
 output="$(FAKE_NODE_MODE=watch run_node_lite node --test --watch dashboard.test.js)"
 [[ "$output" == 'live node watch output' ]] || fail_test "Node watch mode was captured instead of passed through"
 
@@ -131,6 +135,13 @@ set -e
 log_file="$(sed -n 's/^Log: //p' <<<"$output")"
 [[ -f "$log_file" ]] || fail_test "failure log was not retained"
 [[ "$output" == *$'\nRe-run with --full for complete live output.' ]] || fail_test "npm failure rerun guidance missing"
+
+status=0
+output="$(FAKE_NPM_MODE=workspace-failure run_lite run verify 2>&1)" || status=$?
+[[ "$status" -eq 7 && "$output" == *"failure diagnostics selected"* ]] || fail_test "workspace failure was not compacted"
+[[ "$output" == *"> @demo/web@1.0.0 test:unit"*"FAIL renders dashboard"* ]] || fail_test "failed workspace heading was lost"
+[[ "$output" == *$'> t\n'*"FAIL private suite"* && "$output" != *"@demo/api"* ]] || fail_test "versionless workspace inherited the previous heading"
+[[ "$output" == *"FAIL renders dashboard"*"> @demo/docs@1.0.0 test:unit"*"1 failing"*"> @demo/ui@"* ]] || fail_test "workspace heading at the start of the tail was lost"
 
 old_log="$project_dir/.agent-logs/npm/npm-lite.old"
 recent_log="$project_dir/.agent-logs/npm/npm-lite.recent"
@@ -294,6 +305,7 @@ assert calls == [
 	["run", "verify"],
 	["run", "verify"],
 	["run", "verify"],
+	["run", "verify"],
 ]
 
 fields = open(sys.argv[3], "rb").read().split(b"\0")
@@ -312,6 +324,7 @@ assert node_calls == [
 		"other.test.js",
 	],
 	["--test", "internal/dashboard/static/dashboard.test.js"],
+	["--test"],
 	["--test", "--watch", "dashboard.test.js"],
 	["--test", "dashboard.test.js"],
 	["script.js"],

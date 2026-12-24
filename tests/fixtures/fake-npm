@@ -14,6 +14,23 @@ case "${FAKE_NPM_MODE:-success}" in
 		printf 'AssertionError: expected true but got false\n' >&2
 		exit 7
 		;;
+	workspace-failure)
+		printf '> @demo/api@1.0.0 test:unit\n> echo ok\n12 passing\n'
+		printf '\n> t\n> echo checking\n\n'
+		printf 'checking suite %d\n' {1..40}
+		printf 'FAIL private suite\n'
+		printf 'cleanup %d\n' {1..20}
+		printf '> @demo/web@1.0.0 test:unit\n> vitest\n'
+		printf '\n> undefined\n'
+		printf 'running suite %d\n' {1..60}
+		printf 'FAIL renders dashboard\n'
+		printf 'cleanup %d\n' {1..20}
+		printf '> @demo/docs@1.0.0 test:unit\n> mocha\n'
+		printf 'running suite %d\n' {1..60}
+		printf '1 failing\n'
+		printf '> @demo/ui@1.0.0 test:unit\n> mocha\n2 passing\n'
+		exit 7
+		;;
 	long-failure)
 		printf 'FAIL npm-lite induced failure\n'
 		printf 'Actual: actual\n'

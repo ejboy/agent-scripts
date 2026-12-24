@@ -51,6 +51,13 @@ Failures preserve the underlying runner's exit status and retain complete
 output under `.agent-logs/npm/`. Failures of at most 80 lines and 7,000 bytes
 are printed in full. For larger failures, `npm-lite` selects bounded context
 around the first and last error markers and includes the final runner summary.
+When space allows, the excerpt keeps the npm script headings in effect at
+the first and last markers and at the start of the final 30 lines. A
+versionless workspace may print only the script name, such as `> t`. For npm
+runs, a single token after `> ` counts as a heading only at the start of
+output or after a blank line, followed by a `> ` command line. Diagnostics
+that mimic this format or interleaved output can still mislead. Direct Node
+tests skip heading detection.
 The retained log is authoritative. The failure summary also shows how to rerun
 with `--full` for complete live output.
 

@@ -16,6 +16,12 @@ case "${FAKE_NODE_MODE:-success}" in
 		printf 'AssertionError: expected true but got false\n' >&2
 		exit 13
 		;;
+	banner-failure)
+		printf '\n> demo@1.0.0 test\n> node --test\n\n'
+		printf 'running case %d\n' {1..90}
+		printf 'FAIL dashboard\n'
+		exit 13
+		;;
 	watch)
 		printf 'live node watch output\n'
 		;;
