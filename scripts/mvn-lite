@@ -140,9 +140,8 @@ extract_failure_summary() {
 			sub(/[[:space:]]+@[^@]*,[[:space:]]*line[[:space:]]+[0-9]+,[[:space:]]*column[[:space:]]+[0-9]+.*$/, "", value)
 			return drop_help(value)
 		}
-		function immediate_goal_cause(line, suffix, marker) {
-			suffix = line
-			if (!sub(/^.* on project [^:]+:[[:space:]]*/, "", suffix)) {
+		function immediate_goal_cause(suffix, marker) {
+			if (!sub(/^:[[:space:]]*/, "", suffix)) {
 				return ""
 			}
 			if (suffix ~ /^Execution /) {
@@ -151,34 +150,37 @@ extract_failure_summary() {
 					return ""
 				}
 				suffix = substr(suffix, marker + length(" failed:"))
-			} else if (suffix ~ /^([[:alnum:]_.]+\.)?MojoExecutionException:/) {
-				sub(/^([[:alnum:]_.]+\.)?MojoExecutionException:[[:space:]]*/, "", suffix)
-			} else if (suffix ~ /^Failed to execute goal /) {
-				if (!sub(/^Failed to execute goal .* on project [^:]+:[[:space:]]*/, "", suffix)) {
-					return ""
-				}
 			}
 			sub(/^([[:alnum:]_.]+\.)?MojoExecutionException:[[:space:]]*/, "", suffix)
 			return drop_help(suffix)
 		}
-		function add(label, value, key) {
+		function add(label, value, key, tier) {
 			if (value == "") {
 				return
 			}
-			if (count >= 24) {
+			if (label == "Goal" || label == "Cause") {
+				tier = "goals"
+			} else if (label == "Dependency" || label == "Maven") {
+				tier = label
+			} else {
+				tier = "diagnostics"
+			}
+			if (count[tier] >= 24) {
 				return
 			}
-			if (label == "Dependency" && dependency_count >= 6) {
+			if (label == "Dependency" && count[tier] >= 6) {
 				return
 			}
 			key = label SUBSEP value
 			if (!seen[key]++) {
-				count++
-				labels[count] = label
-				values[count] = value
-				if (label == "Dependency") {
-					dependency_count++
-				}
+				count[tier]++
+				entries[tier, count[tier]] = label ": " value
+			}
+		}
+		function emit(tier, limit, i) {
+			for (i = 1; i <= count[tier] && printed < limit; i++) {
+				printf "  %s\n", entries[tier, i]
+				printed++
 			}
 		}
 		function shorten(path) {
@@ -186,6 +188,21 @@ extract_failure_summary() {
 				return substr(path, length(project_root) + 1)
 			}
 			return path
+		}
+		/^\[INFO\] Reactor Summary( for .*)?:/ {
+			reactor = 1
+			next
+		}
+		reactor && /^\[INFO\] (-+|BUILD )/ { reactor = 0 }
+		reactor && /^\[INFO\] .* FAILURE \[[^]]+\][[:space:]]*$/ {
+			line = $0
+			sub(/^\[INFO\] /, "", line)
+			sub(/ FAILURE \[[^]]+\][[:space:]]*$/, "", line)
+			sub(/ \.+$/, "", line)
+			if (++modules <= 12) {
+				entries["modules", ++count["modules"]] = "Failed module: " trim(line)
+			}
+			next
 		}
 		/^\[ERROR\] .*\.java:\[[0-9]+,[0-9]+\]/ {
 			line = clean($0)
@@ -239,9 +256,18 @@ extract_failure_summary() {
 		}
 		/^\[ERROR\] Failed to execute goal / {
 			line = clean($0)
-			cause = immediate_goal_cause(line)
+			cause = ""
 			sub(/^Failed to execute goal[[:space:]]+/, "", line)
-			sub(/[[:space:]]+on project .*/, "", line)
+			if (match(line, / on project [^:[:space:]]+/)) {
+				project = substr(line, RSTART, RLENGTH)
+				sub(/^ on project /, "", project)
+				boundary = RSTART + RLENGTH
+				cause = immediate_goal_cause(substr(line, boundary))
+				line = substr(line, 1, boundary - 1)
+				if (cause != "") {
+					cause = cause " (project " project ")"
+				}
+			}
 			add("Goal", line)
 			add("Cause", cause)
 			next
@@ -275,9 +301,21 @@ extract_failure_summary() {
 			next
 		}
 		END {
-			for (i = 1; i <= count && i <= 24; i++) {
-				printf "  %s: %s\n", labels[i], values[i]
+			if (modules && !count["goals"] && !count["diagnostics"] && !count["Dependency"] && !count["Maven"]) {
+				print "__MVN_LITE_REACTOR_ONLY__"
 			}
+			emit("modules", 12)
+			if (modules > 12) {
+				printf "  %d more failed module%s omitted\n", modules - 12, (modules == 13 ? "" : "s")
+				printed++
+			}
+			maven_slots = count["Maven"] < 2 ? count["Maven"] : 2
+			error_slots = maven_slots + (count["Dependency"] < 2 ? count["Dependency"] : 2)
+			reserved = error_slots + (count["diagnostics"] < 6 ? count["diagnostics"] : 6)
+			emit("goals", 24 - reserved)
+			emit("diagnostics", 24 - error_slots)
+			emit("Dependency", 24 - maven_slots)
+			emit("Maven", 24)
 			if (test_failure) {
 				print "__MVN_LITE_TEST_FAILURE__"
 			}
@@ -352,6 +390,10 @@ if [[ "$summary" == *$'\n__MVN_LITE_TEST_FAILURE__' || "$summary" == "__MVN_LITE
 	test_failure=true
 	summary="${summary//$'\n__MVN_LITE_TEST_FAILURE__'/}"
 	summary="${summary/__MVN_LITE_TEST_FAILURE__/}"
+fi
+if [[ "$summary" == __MVN_LITE_REACTOR_ONLY__* ]]; then
+	printf 'Failure summary:\n%s\n' "${summary#*$'\n'}"
+	summary=""
 fi
 if [[ -n "$summary" ]]; then
 	printf 'Failure summary:\n%s\n' "$summary"

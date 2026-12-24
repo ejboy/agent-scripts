@@ -71,9 +71,21 @@ Re-run with --full for complete live output.
 A standard plugin failure with a clear same-line cause can include:
 
 ```text
-  Goal: org.example:example-plugin:1.0:run (default)
-  Cause: Generated output directory is not writable
+  Goal: org.example:example-plugin:1.0:run (default) on project api
+  Cause: Generated output directory is not writable (project api)
 ```
+
+The 24-entry summary shows up to 12 failed reactor modules and counts any
+additional failures in one entry. It reserves up to six entries for compiler
+and test diagnostics, two for dependency errors, and two for Maven errors
+such as POM problems. Plugin goals and causes can use any remaining space.
+They count separately, so a goal near the limit may appear without its cause.
+
+Nested goal failures retain the inner project reference in the outer cause.
+Reactor names can differ from the project
+IDs Maven prints on goal failures. Identical goal failures in different
+projects stay separate. The wrapper does not infer a module from nearby
+output when a test or exception has no project ID.
 
 ## Scope and failure logs
 

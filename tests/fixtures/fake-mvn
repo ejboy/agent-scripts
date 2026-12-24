@@ -33,6 +33,41 @@ case "${FAKE_MODE:-success}" in
 		printf '%s\n' '[ERROR] Could not find artifact com.example:missing-lib:jar:2.0 in central'
 		exit 1
 		;;
+	large-reactor)
+		printf '[INFO] Reactor Summary:\n'
+		printf '[INFO] %050d . FAILURE [  0.012 s]\n' 1
+		printf '[INFO] Very long integration service for the billing platform 2.1 FAILURE [  1.234 s]\n'
+		printf '[INFO] Module %d .... FAILURE [  0.012 s]\n' {1..25}
+		printf '[INFO] --------------------\n'
+		printf '[ERROR] Failed to execute goal demo:test on project mod%d: There are test failures.\n' {1..15}
+		printf '[ERROR] Example.test%d -- Time elapsed: 0.1 s <<< FAILURE!\n' {1..9}
+		printf '[ERROR] Could not find artifact lib%d\n' {1..6}
+		printf '[ERROR] Non-resolvable parent POM for demo:app:1.0\n'
+		exit 1
+		;;
+	crowded)
+		printf '[ERROR] Failed to execute goal demo:test on project mod%d: There are test failures.\n' {1..15}
+		printf '%s\n' '[ERROR] App.java:[4,9] cannot find symbol' \
+			'[ERROR] Example.broken -- Time elapsed: 0.1 s <<< FAILURE!' \
+			'[ERROR] java.lang.AssertionError: expected 400'
+		exit 1
+		;;
+	nested-project)
+		printf '%s\n' '[ERROR] Failed to execute goal demo:check on project api: Failed to execute goal demo:build on project web: missing input -> [Help 1]'
+		exit 1
+		;;
+	reactor-only)
+		printf '%s\n' '[INFO] Reactor Summary:' '[INFO] Web .... FAILURE [ 0.3 s]' '[ERROR] Custom diagnostic'
+		exit 1
+		;;
+	reactor)
+		printf '[ERROR] Example.test%d -- Time elapsed: 0.1 s <<< FAILURE!\n' {1..26}
+		printf '%s\n' '[INFO] Reactor Summary for demo 1.0:' '[INFO]' \
+			'[INFO] Core .... SUCCESS [ 0.1 s]' '[INFO] API Server .... FAILURE [ 0.2 s]' \
+			'[INFO] Web .... FAILURE [ 0.3 s]' '[INFO] Docs .... SKIPPED' '[INFO] --------------------'
+		printf '[ERROR] Failed to execute goal demo:check on project %s: validation failed\n' api api web
+		exit 1
+		;;
 	goal)
 		printf '%s\n' '[ERROR] Failed to execute goal org.apache.maven.plugins:maven-enforcer-plugin:enforce on project app'
 		exit 9

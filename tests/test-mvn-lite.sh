@@ -301,6 +301,48 @@ set -e
 [[ "$output" != *'Goal: on project app: Could not resolve dependencies'* ]] ||
 	fail_test "dependency failure was duplicated as a plugin goal"
 
+export FAKE_MODE=large-reactor
+status=0
+output="$(run_from_project verify 2>&1)" || status=$?
+[[ "$status" -eq 1 && "$output" == *"Failed module: $(printf '%050d' 1)"$'\n'* ]] || fail_test "single-dot module missing or padded"
+[[ "$output" == *'Failed module: Very long integration service for the billing platform 2.1'* ]] || fail_test "unpadded module missing"
+assert_output_occurrences "$output" 'Failed module:' 12
+[[ "$output" == *'15 more failed modules omitted'* ]] || fail_test "omitted module count missing"
+assert_output_occurrences "$output" 'Test: Example.test' 6
+[[ "$output" == *'Dependency: Could not find artifact lib1'* && "$output" == *'Maven: Non-resolvable parent POM'* ]] ||
+	fail_test "large reactor displaced dependency or POM errors"
+[[ "$(sed -n '/^Failure summary:$/,/^$/p' <<<"$output" | grep -c '^  ')" -eq 24 ]] || fail_test "large reactor summary budget changed"
+
+export FAKE_MODE=crowded
+status=0
+output="$(run_from_project verify 2>&1)" || status=$?
+[[ "$status" -eq 1 && "$output" == *'Compiler: App.java:4:9'*'Test: Example.broken'*'Exception: java.lang.AssertionError'* ]] ||
+	fail_test "generic goals displaced compiler or test diagnostics"
+[[ "$(grep -Ec '^  (Goal|Cause|Compiler|Test|Exception):' <<<"$output")" -eq 24 ]] || fail_test "crowded summary exceeded or underfilled its budget"
+
+export FAKE_MODE=nested-project
+status=0
+output="$(run_from_project verify 2>&1)" || status=$?
+[[ "$status" -eq 1 && "$output" == *'Goal: demo:check on project api'*'Cause: Failed to execute goal demo:build on project web: missing input (project api)'* ]] ||
+	fail_test "nested project reference displaced the outer cause"
+
+export FAKE_MODE=reactor-only
+status=0
+output="$(run_from_project verify 2>&1)" || status=$?
+[[ "$status" -eq 1 && "$output" == *'Failed module: Web'*'Maven log tail:'*'Custom diagnostic'* ]] ||
+	fail_test "reactor summary hid the fallback diagnostic"
+
+export FAKE_MODE=reactor
+status=0
+output="$(run_from_project verify 2>&1)" || status=$?
+[[ "$status" -eq 1 ]] || fail_test "reactor status was $status"
+[[ "$output" == *'Failed module: API Server'*'Failed module: Web'* ]] || fail_test "failed reactor modules missing"
+[[ "$output" != *'Failed module: Core'* && "$output" != *'Failed module: Docs'* ]] || fail_test "non-failing module reported"
+for module in api web; do
+	assert_output_occurrences "$output" "Goal: demo:check on project $module" 1
+	assert_output_occurrences "$output" "Cause: validation failed (project $module)" 1
+done
+
 export FAKE_MODE=goal
 set +e
 output="$(run_from_project test 2>&1)"
