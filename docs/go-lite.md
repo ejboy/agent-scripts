@@ -52,6 +52,12 @@ bounded selection around a few obvious Go failure markers and the final
 summary. The retained raw log is authoritative, and the original exit status
 is returned unchanged.
 
+In compact mode, SIGTERM triggers best-effort cleanup of the Go process tree.
+Subprocesses created during cleanup can escape it, and a Go process that
+ignores SIGTERM can delay shutdown. Once the Go process exits, the wrapper
+prints the partial log path and exits with status 143. The log contains
+output already written by the subprocesses.
+
 Failed `go-lite` logs older than seven days are pruned on later compact runs.
 Move a log that must be retained longer. Projects using the wrapper should
 ignore `.agent-logs/`.

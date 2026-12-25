@@ -164,4 +164,64 @@ help_output="$(run_lite --help-go-lite)"
 	fail_test "Go wrapper help was incomplete"
 [[ ! -s "$args_file" ]] || fail_test "wrapper help invoked Go"
 
+python3 - "$root" "$project" "$fake_bin" "$args_file" "$env_file" <<'PY' || fail_test "SIGTERM cleanup failed"
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import time
+
+root, project, fake_bin, args_file, env_file = map(Path, sys.argv[1:])
+pid_file = project / "signal-pids"
+env = dict(os.environ, PATH=f"{fake_bin}:{os.environ['PATH']}",
+           FAKE_GO_MODE="signal-wait", FAKE_GO_ARGS_FILE=str(args_file),
+           FAKE_GO_ENV_FILE=str(env_file), FAKE_GO_PIDS=str(pid_file))
+wrapper = subprocess.Popen([root / "scripts/go-lite", "test", "./..."],
+                           cwd=project, env=env, stdout=subprocess.PIPE, text=True)
+pids = []
+try:
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        if pid_file.exists():
+            pids = list(map(int, pid_file.read_text().split()))
+            if len(pids) == 2:
+                break
+        time.sleep(0.02)
+    assert len(pids) == 2
+    wrapper.terminate()
+    output, _ = wrapper.communicate(timeout=5)
+    assert wrapper.returncode == 143, output
+    assert "PASS" not in output and "Full Go log:\n" in output, output
+    log = Path(output.split("Full Go log:\n", 1)[1].strip())
+    assert "partial Go output" in log.read_text()
+    while pids:
+        pid = pids[-1]
+        deadline = time.monotonic() + 5
+        while True:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                break
+            if sys.platform.startswith("linux"):
+                try:
+                    stat = Path(f"/proc/{pid}/stat").read_text()
+                except (FileNotFoundError, ProcessLookupError):
+                    break
+                if stat.rpartition(") ")[2].startswith("Z "):
+                    break
+            assert time.monotonic() < deadline, f"process {pid} survived SIGTERM"
+            time.sleep(0.02)
+        pids.pop()
+finally:
+    if wrapper.poll() is None:
+        wrapper.kill()
+        wrapper.wait()
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+PY
+
 printf '%s\n' 'go-lite tests passed'

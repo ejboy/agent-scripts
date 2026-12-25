@@ -12,6 +12,13 @@ printf '%s\0' "$#" "$@" >>"${FAKE_GO_ARGS_FILE:?}"
 } >"${FAKE_GO_ENV_FILE:?}"
 
 case "${FAKE_GO_MODE:-success}" in
+	signal-wait)
+		sleep 60 &
+		child_pid=$!
+		printf 'partial Go output\n'
+		printf '%s %s\n' "$$" "$child_pid" >"${FAKE_GO_PIDS:?}"
+		wait "$child_pid"
+		;;
 	success)
 		printf '%s\n' '? example.test [no test files]'
 		printf '%s\n' 'ok    example.test/internal/storage    0.004s' >&2

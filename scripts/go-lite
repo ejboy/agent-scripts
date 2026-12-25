@@ -15,6 +15,7 @@ started_at="$(date +%s)"
 project_dir="$PWD"
 log_dir="$project_dir/.agent-logs/go"
 log_file=""
+child_pid=""
 full=false
 keep_log=false
 
@@ -170,16 +171,46 @@ print_bounded_context() {
 	printf '\n'
 }
 
+terminate_go_tree() {
+	local pid="$1" child
+	while read -r child; do
+		[[ -n "$child" ]] || continue
+		terminate_go_tree "$child"
+	done < <(pgrep -P "$pid" 2>/dev/null || true)
+	kill -TERM "$pid" 2>/dev/null || true
+}
+
+handle_go_term() {
+	if [[ -n "$child_pid" ]]; then
+		terminate_go_tree "$child_pid"
+		wait "$child_pid" 2>/dev/null || true
+	fi
+	printf 'FAIL · exit 143 (SIGTERM)\n\nFull Go log:\n  %s\n' "$log_file"
+	exit 143
+}
+
 mkdir -p -- "$log_dir" || fail "could not create Go log directory: $log_dir"
 log_file="$(umask 077; mktemp "$log_dir/go-$(date '+%Y%m%d-%H%M%S')-$$.log.XXXXXX")" ||
 	fail "could not create Go log in: $log_dir"
 
 prune_old_logs
-if GOCACHE="$cache_dir" go "${go_args[@]}" >"$log_file" 2>&1; then
+terminated=false
+trap 'terminated=true' TERM
+{
+	GOCACHE="$cache_dir" go "${go_args[@]}" <&3 3<&- >"$log_file" 2>&1 &
+	child_pid=$!
+} 3<&0
+trap 'handle_go_term' TERM
+if [[ "$terminated" == true ]]; then
+	handle_go_term
+fi
+if wait "$child_pid"; then
 	status=0
 else
 	status=$?
 fi
+child_pid=""
+trap - TERM
 duration="$(($(date +%s) - started_at))"
 
 if ((status == 0)); then
