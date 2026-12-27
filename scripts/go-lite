@@ -180,13 +180,17 @@ terminate_go_tree() {
 	kill -TERM "$pid" 2>/dev/null || true
 }
 
-handle_go_term() {
+handle_go_signal() {
+	local signal="$1" status="$2"
+	trap - INT TERM
 	if [[ -n "$child_pid" ]]; then
-		terminate_go_tree "$child_pid"
+		if [[ "$grouped" == false ]] || ! kill -TERM -- "-$child_pid" 2>/dev/null; then
+			terminate_go_tree "$child_pid"
+		fi
 		wait "$child_pid" 2>/dev/null || true
 	fi
-	printf 'FAIL · exit 143 (SIGTERM)\n\nFull Go log:\n  %s\n' "$log_file"
-	exit 143
+	printf 'FAIL · exit %d (SIG%s)\n\nFull Go log:\n  %s\n' "$status" "$signal" "$log_file"
+	exit "$status"
 }
 
 mkdir -p -- "$log_dir" || fail "could not create Go log directory: $log_dir"
@@ -194,23 +198,34 @@ log_file="$(umask 077; mktemp "$log_dir/go-$(date '+%Y%m%d-%H%M%S')-$$.log.XXXXX
 	fail "could not create Go log in: $log_dir"
 
 prune_old_logs
-terminated=false
-trap 'terminated=true' TERM
+grouped=false
+pending_signal=""
+trap 'pending_signal=TERM' TERM
+if [[ ! -t 0 ]]; then
+	grouped=true
+	trap 'pending_signal=INT' INT
+	set -m
+fi
 {
 	GOCACHE="$cache_dir" go "${go_args[@]}" <&3 3<&- >"$log_file" 2>&1 &
 	child_pid=$!
 } 3<&0
-trap 'handle_go_term' TERM
-if [[ "$terminated" == true ]]; then
-	handle_go_term
+if [[ "$grouped" == true ]]; then
+	set +m
+	trap 'handle_go_signal INT 130' INT
 fi
+trap 'handle_go_signal TERM 143' TERM
+case "$pending_signal" in
+	TERM) handle_go_signal TERM 143 ;;
+	INT) handle_go_signal INT 130 ;;
+esac
 if wait "$child_pid"; then
 	status=0
 else
 	status=$?
 fi
 child_pid=""
-trap - TERM
+trap - INT TERM
 duration="$(($(date +%s) - started_at))"
 
 if ((status == 0)); then

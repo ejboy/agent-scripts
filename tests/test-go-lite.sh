@@ -164,7 +164,8 @@ help_output="$(run_lite --help-go-lite)"
 	fail_test "Go wrapper help was incomplete"
 [[ ! -s "$args_file" ]] || fail_test "wrapper help invoked Go"
 
-python3 - "$root" "$project" "$fake_bin" "$args_file" "$env_file" <<'PY' || fail_test "SIGTERM cleanup failed"
+for cancellation in SIGTERM SIGINT; do
+	python3 - "$root" "$project" "$fake_bin" "$args_file" "$env_file" "$cancellation" <<'PY' || fail_test "$cancellation cleanup failed"
 import os
 from pathlib import Path
 import signal
@@ -172,13 +173,18 @@ import subprocess
 import sys
 import time
 
-root, project, fake_bin, args_file, env_file = map(Path, sys.argv[1:])
-pid_file = project / "signal-pids"
+root, project, fake_bin, args_file, env_file = map(Path, sys.argv[1:6])
+cancellation = signal.Signals[sys.argv[6]]
+pid_file = project / f"signal-pids-{cancellation.name}"
+pgrep = fake_bin / "pgrep"
+pgrep.write_text("#!/bin/sh\nexit 3\n")
+pgrep.chmod(0o755)
 env = dict(os.environ, PATH=f"{fake_bin}:{os.environ['PATH']}",
            FAKE_GO_MODE="signal-wait", FAKE_GO_ARGS_FILE=str(args_file),
            FAKE_GO_ENV_FILE=str(env_file), FAKE_GO_PIDS=str(pid_file))
 wrapper = subprocess.Popen([root / "scripts/go-lite", "test", "./..."],
-                           cwd=project, env=env, stdout=subprocess.PIPE, text=True)
+                           cwd=project, env=env, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, text=True)
 pids = []
 try:
     deadline = time.monotonic() + 5
@@ -189,9 +195,12 @@ try:
                 break
         time.sleep(0.02)
     assert len(pids) == 2
-    wrapper.terminate()
+    assert os.getpgid(pids[0]) == os.getpgid(pids[1]) == pids[0]
+    assert os.getpgid(wrapper.pid) != pids[0]
+    wrapper.send_signal(cancellation)
     output, _ = wrapper.communicate(timeout=5)
-    assert wrapper.returncode == 143, output
+    assert wrapper.returncode == 128 + cancellation, output
+    assert f"FAIL · exit {wrapper.returncode} ({cancellation.name})" in output, output
     assert "PASS" not in output and "Full Go log:\n" in output, output
     log = Path(output.split("Full Go log:\n", 1)[1].strip())
     assert "partial Go output" in log.read_text()
@@ -210,7 +219,7 @@ try:
                     break
                 if stat.rpartition(") ")[2].startswith("Z "):
                     break
-            assert time.monotonic() < deadline, f"process {pid} survived SIGTERM"
+            assert time.monotonic() < deadline, f"process {pid} survived {cancellation.name}"
             time.sleep(0.02)
         pids.pop()
 finally:
@@ -223,5 +232,6 @@ finally:
         except ProcessLookupError:
             pass
 PY
+done
 
 printf '%s\n' 'go-lite tests passed'
