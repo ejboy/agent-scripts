@@ -59,6 +59,8 @@ output already written. A Go process that ignores SIGTERM can delay shutdown.
 With nonterminal stdin, the wrapper starts Go in its own process group and
 sends SIGTERM to the group on cancellation. SIGINT triggers the same cleanup
 and returns 130. Descendants that leave the group can escape cleanup.
+Even within the group, descendants that ignore SIGTERM can keep running
+after the wrapper exits.
 
 With terminal stdin, Go keeps foreground access and the wrapper uses `pgrep`
 to find descendants on SIGTERM. If process listing is blocked there, only
