@@ -160,7 +160,7 @@ extract_failure_context() {
 
 print_bounded_context() {
 	local excerpt="$1" bytes
-	bytes="$(printf '%s' "$excerpt" | wc -c | tr -d ' ')"
+	bytes="$(printf '%s' "$excerpt" | wc -c)"
 	if ((bytes <= FAILURE_EXCERPT_BYTES)); then
 		printf '%s\n' "$excerpt"
 		return
@@ -230,7 +230,7 @@ fi
 
 prune_old_logs
 printf 'FAIL · exit %d · %s s\n\n' "$status" "$duration"
-log_bytes="$(wc -c <"$log_file" | tr -d ' ')"
+log_bytes="$(wc -c <"$log_file")"
 if ((log_bytes <= FAILURE_EXCERPT_BYTES)); then
 	log_lines="$(awk 'END { print NR }' "$log_file")"
 fi

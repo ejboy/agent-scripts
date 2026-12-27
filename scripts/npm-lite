@@ -11,7 +11,6 @@ readonly FAILURE_EXCERPT_BYTES=7000
 readonly LOG_RETENTION_MINUTES=10080
 : "$AGENT_SCRIPTS_VERSION"
 
-started_at="$(date +%s)"
 child_pid=""
 log_dir=""
 log_file=""
@@ -196,7 +195,6 @@ extract_failure_context() {
 			tail_headings[tail_slot] = heading
 			tail_heading_numbers[tail_slot] = heading_number
 			tail_lines[tail_slot] = $0
-			tail_numbers[tail_slot] = NR
 		}
 		END {
 			for (i = 1; i <= first_lines[0]; i++) {
@@ -212,7 +210,7 @@ extract_failure_context() {
 			}
 			for (i = first_tail; i <= NR; i++) {
 				tail_slot = ((i - 1) % 30) + 1
-				add_selected(tail_numbers[tail_slot], tail_lines[tail_slot])
+				add_selected(i, tail_lines[tail_slot])
 			}
 			for (i = 2; i <= selected_count; i++) {
 				number = numbers[i]
@@ -239,7 +237,7 @@ extract_failure_context() {
 print_bounded_context() {
 	local excerpt excerpt_bytes half_bytes
 	excerpt="$(extract_failure_context "$1")"
-	excerpt_bytes="$(printf '%s' "$excerpt" | wc -c | tr -d ' ')"
+	excerpt_bytes="$(printf '%s' "$excerpt" | wc -c)"
 	if ((excerpt_bytes <= FAILURE_EXCERPT_BYTES)); then
 		printf '%s\n' "$excerpt"
 		return
@@ -291,6 +289,7 @@ if [[ "$mode" == "passthrough" ]]; then
 	exec npm "$@"
 fi
 
+started_at="$(date +%s)"
 log_dir="$PWD/.agent-logs/npm"
 original_umask="$(umask)"
 umask 077
@@ -333,7 +332,7 @@ if ((status == 0)); then
 	fi
 else
 	printf 'FAIL · exit %d · %s s\n\n' "$status" "$duration" > "$visible_file"
-	log_bytes="$(wc -c < "$log_file" | tr -d ' ')"
+	log_bytes="$(wc -c < "$log_file")"
 	if ((log_bytes <= FAILURE_EXCERPT_BYTES)); then
 		log_lines="$(awk 'END { print NR }' "$log_file")"
 	fi
